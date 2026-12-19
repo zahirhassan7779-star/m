@@ -21,6 +21,12 @@ jobs:
             Move-Item "Solution/external/${n}_tmp" "Solution/external/$n"
           }
 
+      - name: Use C++17
+        shell: pwsh
+        run: |
+          $p = "Solution/source/Menyoo.vcxproj"
+          (Get-Content $p -Raw) -replace 'stdcpp20','stdcpp17' | Set-Content $p -NoNewline
+
       - uses: microsoft/setup-msbuild@v2
 
       - name: Build
