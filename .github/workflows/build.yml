@@ -36,6 +36,8 @@ jobs:
       - uses: microsoft/setup-msbuild@v2
 
       - name: Build
+        env:
+          CL: /D_HAS_AUTO_PTR_ETC=1 /D_SILENCE_CXX17_ADAPTOR_TYPEDEFS_DEPRECATION_WARNING /D_SILENCE_ALL_CXX17_DEPRECATION_WARNINGS
         run: msbuild Solution\Menyoo.sln /m /p:Configuration=Release /p:Platform=x64 /p:PlatformToolset=v143 /p:WindowsTargetPlatformVersion=10.0 -verbosity:minimal
 
       - name: Collect output
