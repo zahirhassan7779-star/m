@@ -45,6 +45,23 @@ jobs:
           $y = $y -replace 'LOOCsub = currentsub;','if (currentsub != SUB::CLOSED) LOOCsub = currentsub;'
           Set-Content $m $y -NoNewline
 
+      - name: Crash guard option (default OFF)
+        shell: pwsh
+        run: |
+          function Patch($f, $old, $new) {
+            $t = [IO.File]::ReadAllText($f)
+            $n = $t.Split(@($old), [StringSplitOptions]::None).Length - 1
+            if ($n -ne 1) { throw "Patch failed ($n matches) in $f" }
+            [IO.File]::WriteAllText($f, $t.Replace($old, $new))
+          }
+          Patch 'Solution/source/Submenus/Spooner/SpoonerSettings.h' 'extern bool bAutoLoadLastSave;' 'extern bool bAutoLoadLastSave; extern bool bCrashGuard;'
+          Patch 'Solution/source/Submenus/Spooner/SpoonerSettings.cpp' 'bool bAutoLoadLastSave = true;' 'bool bAutoLoadLastSave = true; bool bCrashGuard = false;'
+          Patch 'Solution/source/Menu/MenuConfig.cpp' 'bAutoLoadLastSave = ini.GetBoolValue(section_spooner.c_str(), "AutoLoadLastSave", sub::Spooner::Settings::bAutoLoadLastSave);' 'bAutoLoadLastSave = ini.GetBoolValue(section_spooner.c_str(), "AutoLoadLastSave", sub::Spooner::Settings::bAutoLoadLastSave); sub::Spooner::Settings::bCrashGuard = ini.GetBoolValue(section_spooner.c_str(), "CrashGuard", sub::Spooner::Settings::bCrashGuard);'
+          Patch 'Solution/source/Menu/MenuConfig.cpp' 'ini.SetBoolValue(section_spooner.c_str(), "AutoLoadLastSave", sub::Spooner::Settings::bAutoLoadLastSave);' 'ini.SetBoolValue(section_spooner.c_str(), "AutoLoadLastSave", sub::Spooner::Settings::bAutoLoadLastSave); ini.SetBoolValue(section_spooner.c_str(), "CrashGuard", sub::Spooner::Settings::bCrashGuard);'
+          Patch 'Solution/source/Submenus/Spooner/Submenus.cpp' 'AddToggle("Auto Load Last Ctrl+R Save On Game Start", Settings::bAutoLoadLastSave);' 'AddToggle("Auto Load Last Ctrl+R Save On Game Start", Settings::bAutoLoadLastSave); AddToggle("Crash Guard (Set Aside File That Crashed Game)", Settings::bCrashGuard);'
+          Patch 'Solution/source/Submenus/Spooner/FileManagement.cpp' 'if (GetFileAttributesA(flag.c_str()) != INVALID_FILE_ATTRIBUTES)' 'if (!Settings::bCrashGuard) { remove(flag.c_str()); } else if (GetFileAttributesA(flag.c_str()) != INVALID_FILE_ATTRIBUTES)'
+          Patch 'Solution/source/Submenus/Spooner/FileManagement.cpp' 'if (fopen_s(&f, flag.c_str(), "w") == 0 && f)' 'if (Settings::bCrashGuard && fopen_s(&f, flag.c_str(), "w") == 0 && f)'
+
       - uses: microsoft/setup-msbuild@v2
 
       - name: Build
