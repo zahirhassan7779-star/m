@@ -21,14 +21,17 @@ jobs:
             Move-Item "Solution/external/${n}_tmp" "Solution/external/$n"
           }
 
-      - name: Relax compiler strictness
+      - name: Fix compiler strictness
         shell: pwsh
         run: |
           $p = "Solution/source/Menyoo.vcxproj"
           $t = Get-Content $p -Raw
           $t = $t -replace 'stdcpp20','stdcpp17'
-          $t = $t -replace '<WarningLevel>Level3</WarningLevel>','<WarningLevel>Level3</WarningLevel><ConformanceMode>false</ConformanceMode>'
           Set-Content $p $t -NoNewline
+          $s = "Solution/source/Submenus/StatManager.cpp"
+          $c = Get-Content $s -Raw
+          $c = $c -replace 'INT_MAX','2147483648.0f'
+          Set-Content $s $c -NoNewline
 
       - uses: microsoft/setup-msbuild@v2
 
