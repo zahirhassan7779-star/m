@@ -37,6 +37,14 @@ jobs:
           $x = $x -replace ' : std::binary_function<Entry, Entry, bool>',''
           Set-Content $h $x -NoNewline
 
+      - name: Fix menu not opening after autoload
+        shell: pwsh
+        run: |
+          $m = "Solution/source/Menu/Menu.cpp"
+          $y = Get-Content $m -Raw
+          $y = $y -replace 'LOOCsub = currentsub;','if (currentsub != SUB::CLOSED) LOOCsub = currentsub;'
+          Set-Content $m $y -NoNewline
+
       - uses: microsoft/setup-msbuild@v2
 
       - name: Build
