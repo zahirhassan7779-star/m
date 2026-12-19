@@ -1,0 +1,39 @@
+name: Build Menyoo
+
+on:
+  workflow_dispatch:
+  push:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch libraries
+        shell: pwsh
+        run: |
+          git clone --depth 1 https://github.com/tronkko/dirent Solution/external/dirent_tmp
+          git clone --depth 1 https://github.com/zeux/pugixml Solution/external/pugixml_tmp
+          git clone --depth 1 https://github.com/brofield/simpleini Solution/external/simpleini_tmp
+          foreach ($n in 'dirent','pugixml','simpleini') {
+            Remove-Item -Recurse -Force "Solution/external/$n" -ErrorAction SilentlyContinue
+            Move-Item "Solution/external/${n}_tmp" "Solution/external/$n"
+          }
+
+      - uses: microsoft/setup-msbuild@v2
+
+      - name: Build
+        run: msbuild Solution\Menyoo.sln /m /p:Configuration=Release /p:Platform=x64 /p:PlatformToolset=v143 /p:WindowsTargetPlatformVersion=10.0 -verbosity:minimal
+
+      - name: Collect output
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force READY | Out-Null
+          $asi = Get-ChildItem -Path Solution -Recurse -Filter *.asi | Select-Object -First 1
+          Copy-Item $asi.FullName READY\Menyoo.asi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Menyoo-asi
+          path: READY
