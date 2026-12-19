@@ -15,7 +15,7 @@ jobs:
         run: |
           git clone --depth 1 https://github.com/tronkko/dirent Solution/external/dirent_tmp
           git clone --depth 1 https://github.com/zeux/pugixml Solution/external/pugixml_tmp
-          git clone --depth 1 https://github.com/brofield/simpleini Solution/external/simpleini_tmp
+          git clone --depth 1 --branch 4.17 https://github.com/brofield/simpleini Solution/external/simpleini_tmp
           foreach ($n in 'dirent','pugixml','simpleini') {
             Remove-Item -Recurse -Force "Solution/external/$n" -ErrorAction SilentlyContinue
             Move-Item "Solution/external/${n}_tmp" "Solution/external/$n"
