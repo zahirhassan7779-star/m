@@ -2246,43 +2246,10 @@ namespace sub::Spooner::FileManagement::AutoCycle
 		return true;
 	}
 
-	// the entity under the crosshair: free-aim target first, otherwise a line test from the gameplay camera
-	static GTAentity GetAimedEntity()
-	{
-		ScrHandle aimed = 0;
-		if (GET_ENTITY_PLAYER_IS_FREE_AIMING_AT(PLAYER_ID(), &aimed) && DOES_ENTITY_EXIST(aimed))
-			return GTAentity(aimed);
-
-		const Vector3 camPos = GET_GAMEPLAY_CAM_COORD();
-		const Vector3 camRot = GET_GAMEPLAY_CAM_ROT(2);
-		const float rx = camRot.x * 0.0174532925f, rz = camRot.z * 0.0174532925f;
-		const float cx = cosf(rx);
-		const float dx = -sinf(rz) * cx, dy = cosf(rz) * cx, dz = sinf(rx);
-		const float range = 150.0f;
-
-		int st = START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE(camPos.x, camPos.y, camPos.z,
-			camPos.x + dx * range, camPos.y + dy * range, camPos.z + dz * range, 2 | 4 | 8 | 16, PLAYER_PED_ID(), 7); // vehicles, peds, objects
-		BOOL hit = FALSE;
-		Vector3_t endC, norm;
-		ScrHandle hitEnt = 0;
-		GET_SHAPE_TEST_RESULT(st, &hit, &endC, &norm, &hitEnt);
-		if (hit && hitEnt != 0 && DOES_ENTITY_EXIST(hitEnt))
-			return GTAentity(hitEnt);
-		return GTAentity(0);
-	}
-
-	// Ctrl+Z: before saving, put the aimed-at entity and the vehicle the player sits in into the database
-	static void AddAimedAndCurrentVehicleToDb()
+	// Ctrl+Z: put the vehicle the player sits in into the database (no aiming, nothing else is added)
+	static void AddCurrentVehicleToDb()
 	{
 		GTAentity playerPed = PLAYER_PED_ID();
-
-		GTAentity aimed = GetAimedEntity();
-		if (aimed.Exists())
-		{
-			// the entity under the crosshair (ped, vehicle or prop)
-			if (AddWorldEntityToDb(aimed))
-				Game::Print::PrintBottomLeft("Aimed entity ~b~added~s~ to database.");
-		}
 
 		if (IS_PED_IN_ANY_VEHICLE(playerPed.Handle(), false))
 		{
@@ -2339,11 +2306,11 @@ namespace sub::Spooner::FileManagement::AutoCycle
 		}
 		bCtrlRWasDown = bCtrlRDown;
 
-		// Ctrl+Z: add the aimed-at entity and the vehicle the player sits in to the database, then save (game stays open)
+		// Ctrl+Z: add the vehicle the player sits in to the database, then save (game stays open)
 		bool bCtrlZDown = IsKeyDown(VK_CONTROL) && IsKeyDown('Z');
 		if (bCtrlZDown && !bCtrlZWasDown && bLoadDone)
 		{
-			AddAimedAndCurrentVehicleToDb();
+			AddCurrentVehicleToDb();
 			if (SaveNow())
 				Game::Print::PrintBottomLeft("Database ~b~saved~s~.");
 		}
