@@ -277,6 +277,8 @@ namespace sub::Spooner
 
 			ent.Handle.FreezePosition(false);
 			EntityManagement::AttachEntityInit(ent, target, true);
+			if (ent.Handle.IsAttachedTo(target))
+				Game::Print::PrintBottomCentre("~g~Object attached to vehicle");
 
 			const int index = EntityManagement::GetEntityIndexInDb(ent.Handle);
 			if (index >= 0)
