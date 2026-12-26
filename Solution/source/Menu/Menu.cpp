@@ -189,6 +189,14 @@ void Menu::SetInputMethods()
 }
 void Menu::DisableControls()
 {
+	// While the menu is open the game ignores character and vehicle controls.
+	// Menu keys still work: they are read as disabled controls / raw keyboard.
+	DISABLE_ALL_CONTROL_ACTIONS(0);
+	ENABLE_CONTROL_ACTION(0, INPUT_LOOK_LR, TRUE);      // camera left/right
+	ENABLE_CONTROL_ACTION(0, INPUT_LOOK_UD, TRUE);      // camera up/down
+	ENABLE_CONTROL_ACTION(0, INPUT_FRONTEND_PAUSE, TRUE);
+	ENABLE_CONTROL_ACTION(0, INPUT_FRONTEND_PAUSE_ALTERNATE, TRUE); // Esc
+
 	// Keyboard
 	if (!bit_controller)
 	{
