@@ -240,6 +240,23 @@ namespace sub::Spooner
 				delete eifoc;
 		}
 
+		// Attach / detach message shown just above the minimap
+		static std::string sAttachMessage;
+		static int iAttachMessageEnd = 0;
+
+		static void ShowAttachMessage(const std::string& text)
+		{
+			sAttachMessage = text;
+			iAttachMessageEnd = GET_GAME_TIMER() + 3000; // 3 seconds
+		}
+		static void DrawAttachMessage()
+		{
+			if (GET_GAME_TIMER() >= iAttachMessageEnd)
+				return;
+			Game::Print::setupdraw(4, Vector2(0.55f, 0.55f), false, false, true);
+			Game::Print::drawstring(sAttachMessage, 0.016f, 0.745f); // x, y (0 to 1)
+		}
+
 		// Auto attach: the prop keeps the exact position it was dropped at
 		static void AutoAttachToVehicle(SpoonerEntity& ent)
 		{
@@ -278,7 +295,7 @@ namespace sub::Spooner
 			ent.Handle.FreezePosition(false);
 			EntityManagement::AttachEntityInit(ent, target, true);
 			if (ent.Handle.IsAttachedTo(target))
-				Game::Print::PrintBottomCentre("~g~Object attached to vehicle");
+				ShowAttachMessage("~g~Object attached to vehicle");
 
 			const int index = EntityManagement::GetEntityIndexInDb(ent.Handle);
 			if (index >= 0)
@@ -297,6 +314,8 @@ namespace sub::Spooner
 				return;
 
 			EntityManagement::DetachEntity(ent);
+			if (!ent.Handle.IsAttachedTo(parent))
+				ShowAttachMessage("~y~Object detached from vehicle");
 
 			const int index = EntityManagement::GetEntityIndexInDb(ent.Handle);
 			if (index >= 0)
@@ -974,6 +993,8 @@ namespace sub::Spooner
 
 			if (!Databases::MarkerDb.empty())
 				MarkerManagement::DrawAll();
+
+			DrawAttachMessage();
 		}
 
 		void TurnOn()
