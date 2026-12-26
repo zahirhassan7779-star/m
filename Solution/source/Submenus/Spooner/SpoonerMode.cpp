@@ -240,6 +240,67 @@ namespace sub::Spooner
 				delete eifoc;
 		}
 
+		// Auto attach: the prop keeps the exact position it was dropped at
+		static void AutoAttachToVehicle(SpoonerEntity& ent)
+		{
+			if (!ent.Handle.Exists() || ent.Type != EntityType::PROP)
+				return;
+
+			const Vector3 pos = ent.Handle.Position_get();
+			const ModelDimensions objDim = ent.Handle.ModelDimensions();
+
+			std::vector<GTAvehicle> vehicles;
+			World::GetNearbyVehicles(vehicles, pos, 30.0f);
+
+			GTAentity target = 0;
+			float bestDistance = 1000.0f;
+			for (auto& veh : vehicles)
+			{
+				const ModelDimensions dim = veh.ModelDimensions();
+				const Vector3 off = veh.GetOffsetGivenWorldCoords(pos);
+
+				// Box around the vehicle, raised at the top so things resting on the roof count too
+				if (off.x < -dim.Dim2.x - 0.1f || off.x > dim.Dim1.x + 0.1f ||
+					off.y < -dim.Dim2.y - 0.1f || off.y > dim.Dim1.y + 0.1f ||
+					off.z < -dim.Dim1.z - 0.1f || off.z > dim.Dim2.z + objDim.Dim1.z + 0.3f)
+					continue;
+
+				const float distance = off.x * off.x + off.y * off.y + off.z * off.z;
+				if (distance < bestDistance)
+				{
+					bestDistance = distance;
+					target = veh;
+				}
+			}
+			if (target.Handle() == 0)
+				return;
+
+			ent.Handle.FreezePosition(false);
+			EntityManagement::AttachEntityInit(ent, target, true);
+
+			const int index = EntityManagement::GetEntityIndexInDb(ent.Handle);
+			if (index >= 0)
+				Databases::EntityDb[index].AttachmentArgs = ent.AttachmentArgs;
+			else
+				EntityManagement::AddEntityToDb(ent);
+		}
+
+		// Picking an attached prop up again frees it, so it can be moved
+		static void AutoDetachFromVehicle(SpoonerEntity& ent)
+		{
+			GTAentity parent;
+			if (ent.Type != EntityType::PROP || !EntityManagement::GetEntityThisEntityIsAttachedTo(ent.Handle, parent))
+				return;
+			if (!IS_ENTITY_A_VEHICLE(parent.Handle()))
+				return;
+
+			EntityManagement::DetachEntity(ent);
+
+			const int index = EntityManagement::GetEntityIndexInDb(ent.Handle);
+			if (index >= 0)
+				Databases::EntityDb[index].AttachmentArgs = ent.AttachmentArgs;
+		}
+
 		inline void CamTick()
 		{
 			if (IS_PAUSE_MENU_ACTIVE())
@@ -397,6 +458,8 @@ namespace sub::Spooner
 							{
 								bIsSomethingHeld = true;
 								SpoonerMode::SetAsSelectedEntity(currentEnt);
+								if (Settings::bAutoAttachToVehicle)
+									AutoDetachFromVehicle(SelectedEntity);
 
 								switch (spoonerModeMode)
 								{
@@ -409,6 +472,8 @@ namespace sub::Spooner
 								case eSpoonerModeMode::Precision:
 									bHeldEntityHasCollision = SelectedEntity.Handle.IsCollisionEnabled_get();
 									freeCam.Rotation_set(SelectedEntity.Handle.Rotation_get());
+									if (Settings::bAutoAttachToVehicle) // lets the prop go inside a car without being pushed out
+										SET_ENTITY_COLLISION(SelectedEntity.Handle.Handle(), false, false);
 									break;
 								}
 							}
@@ -527,6 +592,8 @@ namespace sub::Spooner
 									freeCam.Detach();
 									break;
 								}
+								if (Settings::bAutoAttachToVehicle)
+									AutoAttachToVehicle(SelectedEntity);
 							}
 							bIsSomethingHeld = false;
 
@@ -676,6 +743,8 @@ namespace sub::Spooner
 							{
 								bIsSomethingHeld = true;
 								SpoonerMode::SetAsSelectedEntity(currentEnt);
+								if (Settings::bAutoAttachToVehicle)
+									AutoDetachFromVehicle(SelectedEntity);
 
 								switch (spoonerModeMode)
 								{
@@ -688,6 +757,8 @@ namespace sub::Spooner
 								case eSpoonerModeMode::Precision:
 									bHeldEntityHasCollision = SelectedEntity.Handle.IsCollisionEnabled_get();
 									freeCam.Rotation_set(SelectedEntity.Handle.Rotation_get());
+									if (Settings::bAutoAttachToVehicle) // lets the prop go inside a car without being pushed out
+										SET_ENTITY_COLLISION(SelectedEntity.Handle.Handle(), false, false);
 									break;
 								}
 							}
@@ -808,6 +879,8 @@ namespace sub::Spooner
 									freeCam.Detach();
 									break;
 								}
+								if (Settings::bAutoAttachToVehicle)
+									AutoAttachToVehicle(SelectedEntity);
 							}
 							bIsSomethingHeld = false;
 

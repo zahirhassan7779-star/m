@@ -37,6 +37,7 @@ namespace sub::Spooner
 		extern bool bSpawnDynamicPeds;
 		extern bool bSpawnDynamicVehicles;
 		extern bool bFreezeEntityWhenMovingIt;
+		extern bool bAutoAttachToVehicle;
 		extern bool bSpawnInvincibleEntities;
 		extern bool bSpawnStillPeds;
 		extern bool bAddToDbAsMissionEntities;

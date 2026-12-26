@@ -109,6 +109,7 @@ namespace sub
 			AddToggle("Spawn Dynamic Peds", Settings::bSpawnDynamicPeds);
 			AddToggle("Spawn Dynamic Vehicles", Settings::bSpawnDynamicVehicles);
 			AddToggle("Freeze Entity When Moving It (Spooner Mode)", Settings::bFreezeEntityWhenMovingIt);
+			AddToggle("Auto Attach To Vehicle (Spooner Mode)", Settings::bAutoAttachToVehicle);
 			AddToggle("Spawn Invincible Entities", Settings::bSpawnInvincibleEntities);
 			AddToggle("Spawn Still Peds (Block Fleeing)", Settings::bSpawnStillPeds);
 			AddToggle("Make Added (To DB) Entities Persistent", Settings::bAddToDbAsMissionEntities);

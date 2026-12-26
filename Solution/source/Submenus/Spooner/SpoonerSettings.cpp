@@ -42,6 +42,7 @@ namespace sub::Spooner
 		bool bSpawnDynamicPeds = true;
 		bool bSpawnDynamicVehicles = true;
 		bool bFreezeEntityWhenMovingIt = false;
+		bool bAutoAttachToVehicle = false;
 		bool bSpawnInvincibleEntities = false;
 		bool bSpawnStillPeds = true;
 		bool bAddToDbAsMissionEntities = true;

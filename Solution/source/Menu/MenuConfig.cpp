@@ -164,6 +164,7 @@ void MenuConfig::ConfigRead()
 	sub::Spooner::Settings::bSpawnDynamicPeds = ini.GetBoolValue(section_spooner.c_str(), "SpawnDynamicPeds", sub::Spooner::Settings::bSpawnDynamicPeds);
 	sub::Spooner::Settings::bSpawnDynamicVehicles = ini.GetBoolValue(section_spooner.c_str(), "SpawnDynamicVehicles", sub::Spooner::Settings::bSpawnDynamicVehicles);
 	sub::Spooner::Settings::bFreezeEntityWhenMovingIt = ini.GetBoolValue(section_spooner.c_str(), "FreezeEntityWhenMovingIt", sub::Spooner::Settings::bFreezeEntityWhenMovingIt);
+	sub::Spooner::Settings::bAutoAttachToVehicle = ini.GetBoolValue(section_spooner.c_str(), "AutoAttachToVehicle", sub::Spooner::Settings::bAutoAttachToVehicle);
 	sub::Spooner::Settings::bSpawnInvincibleEntities = ini.GetBoolValue(section_spooner.c_str(), "SpawnInvincibleEntities", sub::Spooner::Settings::bSpawnInvincibleEntities);
 	sub::Spooner::Settings::bSpawnStillPeds = ini.GetBoolValue(section_spooner.c_str(), "SpawnStillPeds", sub::Spooner::Settings::bSpawnStillPeds);
 	sub::Spooner::Settings::bAddToDbAsMissionEntities = ini.GetBoolValue(section_spooner.c_str(), "AddToDbAsMissionEntities", sub::Spooner::Settings::bAddToDbAsMissionEntities);
@@ -418,6 +419,7 @@ void MenuConfig::ConfigSave()
 	ini.SetBoolValue(section_spooner.c_str(), "SpawnDynamicPeds", sub::Spooner::Settings::bSpawnDynamicPeds);
 	ini.SetBoolValue(section_spooner.c_str(), "SpawnDynamicVehicles", sub::Spooner::Settings::bSpawnDynamicVehicles);
 	ini.SetBoolValue(section_spooner.c_str(), "FreezeEntityWhenMovingIt", sub::Spooner::Settings::bFreezeEntityWhenMovingIt);
+	ini.SetBoolValue(section_spooner.c_str(), "AutoAttachToVehicle", sub::Spooner::Settings::bAutoAttachToVehicle);
 	ini.SetBoolValue(section_spooner.c_str(), "SpawnInvincibleEntities", sub::Spooner::Settings::bSpawnInvincibleEntities);
 	ini.SetBoolValue(section_spooner.c_str(), "SpawnStillPeds", sub::Spooner::Settings::bSpawnStillPeds);
 	ini.SetBoolValue(section_spooner.c_str(), "AddToDbAsMissionEntities", sub::Spooner::Settings::bAddToDbAsMissionEntities);
