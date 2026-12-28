@@ -8,6 +8,9 @@
 #include "..\Util\GTAmath.h"
 #include "..\Natives\natives2.h"
 #include "..\Scripting\Game.h"
+#include "..\Scripting\Model.h"
+#include "..\Scripting\ModelNames.h"
+#include "..\Submenus\VehicleSpawner.h"
 
 #include <Windows.h>
 #include <cctype>
@@ -32,7 +35,7 @@ namespace DeliveryService
 	};
 
 	static std::vector<Car> cars;
-	static bool loaded = false, registration = false, byId = false;
+	static bool loaded = false, registration = false, byId = false, askOnSpawn = true;
 	static const char* models[] = { "sultan", "buffalo", "dominator", "comet2", "adder", "zentorno", "baller", "granger", "bati" };
 	static int pick = 0;
 	static std::string typed;
@@ -47,6 +50,62 @@ namespace DeliveryService
 	static std::string Folder() { return ExePathA(true) + "scripts\\CarGarage\\"; }
 	static void Msg(const std::string& s) { Game::Print::PrintBottomCentre(s); }
 
+	// plates and names compare without caring about capitals or spaces at the ends
+	static std::string PlateKey(const std::string& s)
+	{
+		const size_t a = s.find_first_not_of(' '), b = s.find_last_not_of(' ');
+		if (a == std::string::npos) return "";
+		std::string out = s.substr(a, b - a + 1);
+		for (char& ch : out) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+		return out;
+	}
+
+	// a model is stored as its spawn name, or as 0x... when picked from a list
+	static Hash ModelOf(const std::string& m)
+	{
+		return m.rfind("0x", 0) == 0 ? static_cast<Hash>(std::strtoul(m.c_str(), nullptr, 16)) : GET_HASH_KEY(m);
+	}
+	static std::string HexOf(Hash model)
+	{
+		std::ostringstream s;
+		s << "0x" << std::hex << model;
+		return s.str();
+	}
+	static std::string NameOf(const std::string& m) { return GTAmodel::Model(ModelOf(m)).VehicleDisplayName(true); }
+
+	// spawn name, full car name or part of the car name; "" = no such car
+	static std::string Resolve(const std::string& text)
+	{
+		const std::string key = PlateKey(text);
+		if (key.empty()) return "";
+		const Hash direct = GET_HASH_KEY(text);
+		if (IS_MODEL_IN_CDIMAGE(direct) && IS_MODEL_A_VEHICLE(direct)) return text;
+		for (const auto& m : g_vehHashes)
+			if (PlateKey(m.VehicleDisplayName(true)) == key) return HexOf(m.hash);
+		for (const auto& m : g_vehHashes)
+			if (PlateKey(m.VehicleDisplayName(true)).find(key) != std::string::npos) return HexOf(m.hash);
+		return "";
+	}
+
+	// a saved car of this model: by plate if a plate is given, else by registration name
+	static int FindCar(Hash model, const std::string& plate, const std::string& owner)
+	{
+		for (size_t i = 0; i < cars.size(); i++)
+		{
+			if (ModelOf(cars[i].model) != model) continue;
+			if (!PlateKey(plate).empty() ? PlateKey(cars[i].plate) == PlateKey(plate)
+				: !PlateKey(owner).empty() && PlateKey(cars[i].owner) == PlateKey(owner)) return static_cast<int>(i);
+		}
+		return -1;
+	}
+
+	static bool PlateTaken(const std::string& plate, Hash model)
+	{
+		for (const auto& c : cars)
+			if (ModelOf(c.model) != model && PlateKey(c.plate) == PlateKey(plate)) return true;
+		return false;
+	}
+
 	static void Save()
 	{
 		CreateDirectoryA((ExePathA(true) + "scripts").c_str(), nullptr);
@@ -54,6 +113,7 @@ namespace DeliveryService
 		std::ofstream f(Folder() + "delivery.txt");
 		f << "set\t" << registration << "\t" << byId << "\n";
 		f << "mins\t" << repairMins << "\t" << washMins << "\n";
+		f << "ask\t" << askOnSpawn << "\n";
 		for (const auto& c : cars)
 			f << "car\t" << c.plate << "\t" << c.id << "\t" << c.owner << "\t" << c.model << "\t"
 			  << c.x << "\t" << c.y << "\t" << c.waiting << "\t" << c.platePrice << "\t" << c.carPrice << "\t" << c.look << "\n";
@@ -70,6 +130,7 @@ namespace DeliveryService
 			std::vector<std::string> a;
 			std::stringstream ss(line);
 			while (std::getline(ss, part, '\t')) a.push_back(part);
+			if (a.size() == 2 && a[0] == "ask") askOnSpawn = a[1] == "1";
 			if (a.size() == 3 && a[0] == "set") { registration = a[1] == "1"; byId = a[2] == "1"; }
 			if (a.size() == 3 && a[0] == "mins") { repairMins = std::atoi(a[1].c_str()); washMins = std::atoi(a[2].c_str()); }
 			if (a.size() < 8 || a.size() > 11 || a[0] != "car") continue; // 8 and 9 = old records without all prices
@@ -170,6 +231,7 @@ namespace DeliveryService
 			const int mod = next(), variation = next();
 			if (i >= 17 && i <= 22) TOGGLE_VEHICLE_MOD(veh, i, mod);
 			else if (mod >= 0) SET_VEHICLE_MOD(veh, i, mod, variation);
+			else REMOVE_VEHICLE_MOD(veh, i);
 		}
 		const int primary = next(), secondary = next(), pearl = next(), rim = next();
 		v.PrimaryColour_set(primary);
@@ -212,8 +274,8 @@ namespace DeliveryService
 
 	static bool IsRecordedCar(const Car& c, Vehicle veh)
 	{
-		return DOES_ENTITY_EXIST(veh) && GET_ENTITY_MODEL(veh) == GET_HASH_KEY(c.model)
-			&& _stricmp(GET_VEHICLE_NUMBER_PLATE_TEXT(veh), c.plate.c_str()) == 0;
+		return DOES_ENTITY_EXIST(veh) && GET_ENTITY_MODEL(veh) == ModelOf(c.model)
+			&& PlateKey(GET_VEHICLE_NUMBER_PLATE_TEXT(veh)) == PlateKey(c.plate);
 	}
 
 	// once a second: remember how collected cars look now
@@ -243,7 +305,7 @@ namespace DeliveryService
 	// the car is created once the player is near, so the ground there is loaded
 	static void Spawn(Car& c, float nearZ)
 	{
-		const Hash model = GET_HASH_KEY(c.model);
+		const Hash model = ModelOf(c.model);
 		if (!LoadModel(model)) return;
 		Vector3_t node;
 		float heading = 0.0f;
@@ -261,9 +323,14 @@ namespace DeliveryService
 		c.staff[2] = SpawnWorker(c.veh, 2.0f, 0.5f, "WORLD_HUMAN_SMOKING");
 	}
 
+	static bool cancelled = false; // Esc on the last question
+
+	// an empty answer is allowed; Esc sets "cancelled"
 	static std::string Ask(const std::string& title, int maxChars)
 	{
-		std::string s = Game::InputBox("", maxChars, title, "");
+		std::string s = Game::InputBox("\x01", maxChars, title, "");
+		cancelled = s == "\x01";
+		if (cancelled) return "";
 		for (char& ch : s) if (ch == '\t' || ch == '\n' || ch == '\r') ch = ' ';
 		return s;
 	}
@@ -310,11 +377,11 @@ namespace DeliveryService
 		Save();
 	}
 
-	// false if cancelled or not a number
+	// empty = 0; false if cancelled or not a number
 	static bool AskAmount(const std::string& title, int& out)
 	{
 		const std::string s = Ask(title, 9);
-		if (s.empty() || s.find_first_not_of("0123456789") != std::string::npos) return false;
+		if (cancelled || s.find_first_not_of("0123456789") != std::string::npos) return false;
 		out = std::atoi(s.c_str());
 		return true;
 	}
@@ -323,43 +390,54 @@ namespace DeliveryService
 	{
 		Car c;
 		c.model = typed.empty() ? models[pick] : typed;
-		const Hash model = GET_HASH_KEY(c.model);
+		const Hash model = ModelOf(c.model);
 		if (!IS_MODEL_IN_CDIMAGE(model) || !IS_MODEL_A_VEHICLE(model)) { Msg("~r~Unknown car model"); return; }
 		if (!Waypoint(c.x, c.y)) return;
-		c.plate = Ask("Number plate:", 9);
-		if (c.plate.empty()) return;
-		if (!AskAmount("Car price:", c.carPrice)) return;
-		if (!AskAmount("Number plate price:", c.platePrice)) return;
-		if (registration) c.owner = Ask("Registration name:", 30);
-		if (registration || byId) c.id = Ask("Registration ID:", 20);
-		if (byId && c.id.empty()) { Msg("~r~An ID is needed to save by ID"); return; }
+
+		// plate and registration name are both optional
+		c.plate = Ask("Number plate (empty = none):", 8);
+		if (cancelled) return;
+		c.owner = Ask("Registration name (empty = none):", 30);
+		if (cancelled) return;
+		if (registration) { c.id = Ask("Registration ID:", 20); if (cancelled) return; }
+		if (byId && c.id.empty()) { c.id = Ask("ID (needed to save by ID):", 20); if (c.id.empty()) return; }
+
+		// your own saved car: it comes back with its changes, free
+		const int known = FindCar(model, c.plate, c.owner);
+		if (known >= 0)
+		{
+			Car& k = cars[known];
+			const bool exists = k.veh && DOES_ENTITY_EXIST(k.veh);
+			if (exists && (k.veh == GET_VEHICLE_PED_IS_IN(PLAYER_PED_ID(), false) || k.veh == jobVeh)) { Msg("~r~That car is in use"); return; }
+			Remember();
+			if (exists)
+			{
+				if (!k.waiting) k.look = CaptureLook(k.veh);
+				SET_ENTITY_AS_MISSION_ENTITY(k.veh, true, true);
+				DELETE_VEHICLE(&k.veh);
+			}
+			Release(k.staff);
+			k.veh = 0; k.x = c.x; k.y = c.y; k.waiting = true;
+			if (!c.owner.empty()) k.owner = c.owner;
+			Save();
+			Msg("Your saved car is on the way. Go to your waypoint.");
+			return;
+		}
+
+		const bool ownPlate = !PlateKey(c.plate).empty();
+		if (ownPlate && PlateTaken(c.plate, model)) { Msg("~r~Another car has this plate"); return; }
+		if (!ownPlate) c.plate = "MY" + std::to_string(GET_RANDOM_INT_IN_RANGE(100000, 999999));
+		if (!AskAmount("Car price (empty = free):", c.carPrice)) return;
+		if (ownPlate && !AskAmount("Number plate price (empty = free):", c.platePrice)) return;
 		const int cost = c.carPrice + c.platePrice;
 		const int owner = AccountSystem::FindByName(c.owner);
 		int payer = 0;
 		if (cost > 0 && !PriceSystem::Pay(cost, owner, &payer)) return;
 		Remember();
-		AccountSystem::Register(owner ? owner : (payer ? payer : AccountSystem::CurrentId()), c.plate, GET_HASH_KEY(c.model), c.carPrice);
-		// same plate (or same ID) replaces the old record
-		for (size_t i = 0; i < cars.size(); i++)
-		{
-			if (byId ? cars[i].id != c.id : cars[i].plate != c.plate) continue;
-			Release(cars[i].staff);
-			cars.erase(cars.begin() + i);
-			break;
-		}
+		AccountSystem::Register(owner ? owner : (payer ? payer : AccountSystem::CurrentId()), c.plate, model, c.carPrice);
 		cars.push_back(c);
 		Save();
 		Msg("Delivery ordered. Go to your waypoint.");
-	}
-
-	// plates compare without caring about capitals or spaces at the ends
-	static std::string PlateKey(const std::string& s)
-	{
-		const size_t a = s.find_first_not_of(' '), b = s.find_last_not_of(' ');
-		if (a == std::string::npos) return "";
-		std::string out = s.substr(a, b - a + 1);
-		for (char& ch : out) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
-		return out;
 	}
 
 	static void AskMinutes(int& mins)
@@ -448,7 +526,7 @@ namespace DeliveryService
 
 		Car* rec = nullptr;
 		for (auto& c : cars)
-			if (c.veh == veh || (!c.waiting && PlateKey(c.plate) == PlateKey(old) && GET_HASH_KEY(c.model) == GET_ENTITY_MODEL(veh))) { rec = &c; break; }
+			if (c.veh == veh || (!c.waiting && PlateKey(c.plate) == PlateKey(old) && ModelOf(c.model) == GET_ENTITY_MODEL(veh))) { rec = &c; break; }
 		for (const auto& c : cars)
 			if (&c != rec && PlateKey(c.plate) == PlateKey(plate)) { Msg("~r~Another car has this plate"); return false; }
 
@@ -468,50 +546,84 @@ namespace DeliveryService
 		return true;
 	}
 
-	// ---------- pet shop: animals only. Price: Shift+P on the animal ----------
-	static std::vector<Ped> pets;
-
-	static void BuyPet(const char* name)
+	void AddCarOption(const std::string& text, unsigned long model)
 	{
-		const Hash model = GET_HASH_KEY(name);
-		if (!LoadModel(model)) { Msg("~r~Could not load this animal"); return; }
-		const Vector3 p = GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(PLAYER_PED_ID(), 0.0f, 1.5f, 0.0f);
-		Ped pet = CREATE_PED(28, model, p.x, p.y, p.z, 0.0f, false, true);
-		SET_MODEL_AS_NO_LONGER_NEEDED(model);
-		if (!DOES_ENTITY_EXIST(pet)) return;
-		SET_ENTITY_AS_MISSION_ENTITY(pet, true, true);
-		SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(pet, true);
-		TASK_FOLLOW_TO_OFFSET_OF_ENTITY(pet, PLAYER_PED_ID(), 0.0f, -1.5f, 0.0f, 7.0f, -1, 2.0f, true);
-		pets.push_back(pet);
-		Msg("~g~Your new pet is here");
+		bool pressed = false;
+		AddOption(text, pressed);
+		if (!pressed) return;
+		typed = HexOf(model);
+		Order();
 	}
 
-	void Sub_Pets()
+	void Sub_AllCars()
 	{
-		static const char* names[] = { "Chop", "Retriever", "German Shepherd", "Husky", "Rottweiler", "Poodle", "Pug", "Westie", "Cat", "Rabbit" };
-		static const char* ids[] = { "a_c_chop", "a_c_retriever", "a_c_shepherd", "a_c_husky", "a_c_rottweiler", "a_c_poodle", "a_c_pug", "a_c_westy", "a_c_cat_01", "a_c_rabbit_01" };
+		namespace cat = sub::SpawnVehicle_catind;
+		AddTitle("Choose Car");
+		AddOption("Favourites", null, nullFunc, SUB::SPAWNVEHICLE_FAVOURITES);
+		static const char* titles[] = { "Super", "Sports", "Sports Classics", "Coupes", "Muscle", "Offroad", "SUVs", "Sedans", "Compacts",
+			"Pickups", "Vans", "Trucks", "Services", "Trailers", "Trains", "Emergency", "Motorcycles", "Bicycles", "Planes", "Helicopters", "Boats", "Others" };
+		for (int i = cat::SUPER; i <= cat::OTHER; i++) cat::AddvcatOption_(titles[i], static_cast<UINT8>(i));
+	}
 
-		AddTitle("Pet Shop");
-		int buy = -1;
-		for (int i = 0; i < 10; i++)
+	void SpawnSettingRow()
+	{
+		Load();
+		bool on = false, off = false;
+		AddTickol("Ask Plate & Registration Name", askOnSpawn, on, off, TICKOL::BOXTICK, TICKOL::BOXBLANK);
+		if (on || off) { askOnSpawn = !askOnSpawn; Save(); }
+	}
+
+	// same plate / registration name as a saved car of this model = its changes come back, otherwise a new car
+	void AskIdentity(int veh)
+	{
+		Load();
+		if (!askOnSpawn || !DOES_ENTITY_EXIST(veh)) return;
+		std::string plate = Ask("Number plate (empty = none):", 8);
+		if (cancelled) return;
+		const std::string owner = Ask("Registration name (empty = none):", 30);
+		if (cancelled || (PlateKey(plate).empty() && PlateKey(owner).empty()) || !DOES_ENTITY_EXIST(veh)) return;
+
+		const Hash model = GET_ENTITY_MODEL(veh);
+		const int known = FindCar(model, plate, owner);
+		if (known < 0 && !PlateKey(plate).empty() && PlateTaken(plate, model)) { Msg("~r~Another car has this plate"); return; }
+		if (known >= 0)
 		{
-			bool pressed = false;
-			AddOption(names[i], pressed);
-			if (pressed) buy = i;
+			Car& k = cars[known];
+			Release(k.staff);
+			SET_VEHICLE_NUMBER_PLATE_TEXT(veh, k.plate.c_str());
+			ApplyLook(veh, k.look);
+			k.veh = veh;
+			k.waiting = false;
+			if (!owner.empty()) k.owner = owner;
+			plate = k.plate;
 		}
-		if (buy >= 0) BuyPet(ids[buy]);
+		else
+		{
+			if (PlateKey(plate).empty()) plate = GET_VEHICLE_NUMBER_PLATE_TEXT(veh);
+			else SET_VEHICLE_NUMBER_PLATE_TEXT(veh, plate.c_str());
+			Car c;
+			c.plate = plate; c.owner = owner; c.model = HexOf(model);
+			c.veh = veh; c.waiting = false;
+			c.look = CaptureLook(veh);
+			cars.push_back(c);
+		}
+		const int account = AccountSystem::FindByName(owner);
+		if (account) AccountSystem::Register(account, plate, model, 0);
+		Save();
+		Msg(known >= 0 ? "~g~Your saved car: " + PlateKey(plate) : "~g~New car saved: " + PlateKey(plate));
 	}
 
 	void Sub_Menu()
 	{
 		Load();
-		bool next = false, type = false, order = false, reg = false, key = false, repair = false, wash = false, repairTime = false, washTime = false, stop = false, undo = false, redo = false;
+		bool all = false, next = false, type = false, order = false, reg = false, key = false, repair = false, wash = false, repairTime = false, washTime = false, stop = false, undo = false, redo = false;
 
 		AddTitle("Delivery & Service");
-		AddOption(std::string("Car: ") + (typed.empty() ? models[pick] : typed.c_str()), next);
-		AddOption("Type Model Name", type);
+		AddOption("Car: " + NameOf(typed.empty() ? std::string(models[pick]) : typed), next);
+		AddOption("Choose From All Cars", all, nullFunc, SUB::DELIVERY_CARS);
+		AddOption("Type Car Name & Deliver", type);
 		AddOption("Deliver New Car To Waypoint", order);
-		AddTickol("Ask Registration Name & ID", registration, reg, reg, TICKOL::BOXTICK, TICKOL::BOXBLANK);
+		AddTickol("Also Ask Registration ID", registration, reg, reg, TICKOL::BOXTICK, TICKOL::BOXBLANK);
 		AddOption(std::string("Save Car By: ") + (byId ? "ID" : "Number Plate"), key);
 		AddBreak("Service Station");
 		AddOption("Repair Car With Mechanics", repair);
@@ -527,14 +639,23 @@ namespace DeliveryService
 		{
 			bool pressed = false;
 			const Car& c = cars[i];
-			AddOption((byId && !c.id.empty() ? c.id : c.plate) + " - " + c.model + (c.waiting ? " (waiting)" : ""), pressed);
+			AddOption((byId && !c.id.empty() ? c.id : c.plate) + (c.owner.empty() ? "" : " (" + c.owner + ")") + " - " + NameOf(c.model) + (c.waiting ? " (waiting)" : ""), pressed);
 			if (pressed) again = static_cast<int>(i);
 		}
 
 		if (undo) { Step(undoStack, redoStack); return; }
 		if (redo) { Step(redoStack, undoStack); return; }
 		if (next) { typed.clear(); pick = (pick + 1) % static_cast<int>(sizeof(models) / sizeof(models[0])); }
-		if (type) typed = Ask("Car model name:", 30);
+		if (type)
+		{
+			const std::string name = Ask("Car name:", 30);
+			if (!name.empty())
+			{
+				const std::string found = Resolve(name);
+				if (found.empty()) Msg("~r~No car with this name");
+				else { typed = found; Order(); }
+			}
+		}
 		if (order) Order();
 		if (reg) { registration = !registration; Save(); }
 		if (key) { byId = !byId; Save(); }
@@ -559,8 +680,9 @@ namespace DeliveryService
 			if (exists && (c.veh == GET_VEHICLE_PED_IS_IN(PLAYER_PED_ID(), false) || c.veh == jobVeh)) { Msg("~r~That car is in use"); return; }
 
 			// same plate = free, a different plate is paid for
-			const std::string plate = Ask("Enter your number plate for this car:", 9);
-			if (PlateKey(plate).empty()) return;
+			std::string plate = Ask("Number plate (empty = same plate):", 8);
+			if (cancelled) return;
+			if (PlateKey(plate).empty()) plate = c.plate;
 			const bool changed = PlateKey(plate) != PlateKey(c.plate);
 			int carPrice = c.carPrice, platePrice = c.platePrice;
 			if (changed)
@@ -571,8 +693,8 @@ namespace DeliveryService
 				if (carPrice <= 0 && !AskAmount("Car price:", carPrice)) return;
 				if (platePrice <= 0 && !AskAmount("Number plate price:", platePrice)) return;
 				const int cost = carPrice + platePrice;
-				if (cost > 0 && !PriceSystem::Pay(cost, AccountSystem::OwnerOf(c.plate, GET_HASH_KEY(c.model)))) return;
-				AccountSystem::Replate(c.plate, GET_HASH_KEY(c.model), plate);
+				if (cost > 0 && !PriceSystem::Pay(cost, AccountSystem::OwnerOf(c.plate, ModelOf(c.model)))) return;
+				AccountSystem::Replate(c.plate, ModelOf(c.model), plate);
 			}
 
 			// remove the old copy

@@ -11,6 +11,7 @@
 
 #include "..\..\macros.h"
 
+#include "..\..\Menu\AccountSystem.h"
 #include "..\..\Menu\Menu.h"
 #include "..\..\Menu\Routine.h"
 
@@ -3112,7 +3113,13 @@ namespace sub
 			bool bInputPressed = false;
 			AddOption("INPUT MODEL", bInputPressed); if (bInputPressed)
 			{
-				EntityManagement::InputEntityIntoDb(EntityType::PED);
+				if (AccountSystem::PickingPed())
+				{
+					const std::string name = Game::InputBox("", 64U, "Ped model name:");
+					Model typedPed = GET_HASH_KEY(name);
+					if (!name.empty() && typedPed.IsInCdImage()) AccountSystem::TakePed(typedPed.hash);
+				}
+				else EntityManagement::InputEntityIntoDb(EntityType::PED);
 			}
 		}
 		void Sub_SpawnVehicle()

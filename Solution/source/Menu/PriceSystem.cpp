@@ -1,6 +1,7 @@
 #include "PriceSystem.h"
 #include "Menu.h"
 #include "AccountSystem.h"
+#include "submenu_enum.h"
 #include "..\Util\ExePath.h"
 #include "..\Util\GTAmath.h"
 #include "..\Util\keyboard.h"
@@ -108,6 +109,7 @@ namespace PriceSystem
 	// account menus and ped menus never have a price (pet shop is separate)
 	static bool IsPedMenu(int sub)
 	{
+		if (sub == SUB::MODELCHANGER_ANIMAL) return false; // animals (pets) can have a price
 		return (sub >= SUB::ACCOUNTS && sub <= SUB::ACCOUNT_PICK)
 			|| (sub >= SUB::ANIMATIONSUB && sub <= SUB::PEDDECALS_INZONE)
 			|| (sub >= SUB::PEDDAMAGET_CATEGORYLIST && sub <= SUB::PED_HEADFEATURES_SKINTONE)
@@ -117,13 +119,17 @@ namespace PriceSystem
 			|| sub == SUB::PEDFLAGMANAGER_NAMEDLIST || sub == SUB::PEDFLAGMANAGER_CUSTOM;
 	}
 
+	// picking a car from the Delivery menu is not a spawner action
+	static bool DeliveryPick() { return Menu::currentsub_ar[Menu::currentsub_ar_index] == SUB::DELIVERY_CARS; }
+
 	// most specific saved price wins
 	int PriceOf(int sub, const std::string& label)
 	{
-		if (IsPedMenu(sub)) return 0;
+		if (IsPedMenu(sub) || DeliveryPick()) return 0;
 		Load();
 		for (int s : { 2, 3, 1, 0 })
 		{
+			if (s != 0 && sub == SUB::MODELCHANGER_ANIMAL) continue;
 			const std::string car = CarKey(s);
 			if (car.empty()) continue;
 			auto it = prices.find(car + "|" + Id(sub, label));
@@ -148,7 +154,7 @@ namespace PriceSystem
 	{
 		Load();
 		const bool vehicleMenu = (sub >= SUB::VEHICLEOPS && sub <= SUB::MSLIGHTS) || sub == SUB::VEHICLE_SAVER || sub == SUB::VEHICLE_SAVER_INITEM;
-		return enabled && stationOnly && vehicleMenu && !AtStation();
+		return stationOnly && vehicleMenu && !DeliveryPick() && !AtStation();
 	}
 
 	// money of the three story characters
@@ -185,12 +191,14 @@ namespace PriceSystem
 	bool Allow(int sub, const std::string& label)
 	{
 		Load();
-		if (!enabled || sub == SUB::PRICESYSTEM) return true;
+		if (sub == SUB::PRICESYSTEM || DeliveryPick()) return true;
+		if (AccountSystem::PickingPed() && (IsPedMenu(sub) || sub == SUB::MODELCHANGER_ANIMAL || sub == SUB::SPOONER_SPAWN_PED)) return true;
 		if (IsLocked(sub))
 		{
 			Game::Print::PrintBottomCentre("~r~Go to a marked service station");
 			return false;
 		}
+		if (!enabled) return true;
 		const int cost = PriceOf(sub, label);
 		if (cost <= 0) return true;
 		// work on a car is paid by the person it is registered to
@@ -225,7 +233,7 @@ namespace PriceSystem
 		if (!(GetAsyncKeyState(VK_SHIFT) & 0x8000) || !IsKeyJustUp(VirtualKey::P)) return;
 		if (IsPedMenu(sub)) { Game::Print::PrintBottomCentre("No price in this menu"); return; }
 		Load();
-		const std::string car = CarKey(sub == SUB::PETSHOP ? 0 : scope); // pet prices do not depend on a car
+		const std::string car = CarKey(sub == SUB::MODELCHANGER_ANIMAL ? 0 : scope); // pet prices do not depend on a car
 		if (car.empty()) { Game::Print::PrintBottomCentre("~r~Sit in a car first"); return; }
 		SetPrice(car + "|" + Id(sub, label), PriceOf(sub, label));
 	}
@@ -237,7 +245,7 @@ namespace PriceSystem
 
 		AddTitle("Price System");
 		AddTickol("Price System", enabled, onOff, onOff, TICKOL::BOXTICK, TICKOL::BOXBLANK);
-		AddTickol("Vehicle Options Only At Service Station", stationOnly, lockToggle, lockToggle, TICKOL::BOXTICK, TICKOL::BOXBLANK);
+		AddTickol("Lock Every Car Option To Service Station", stationOnly, lockToggle, lockToggle, TICKOL::BOXTICK, TICKOL::BOXBLANK);
 		AddOption(std::string("Shift+P Sets Price For: ") + scopeNames[scope], nextScope);
 		AddOption("Mark Service Station Here", mark);
 		AddOption("Remove Nearest Station (" + std::to_string(stations.size()) + " saved)", unmark);

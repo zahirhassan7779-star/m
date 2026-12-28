@@ -12,6 +12,8 @@
 #include "..\..\macros.h"
 
 #include "..\..\Menu\Menu.h"
+#include "..\..\Menu\AccountSystem.h"
+#include "..\..\Scripting\Model.h"
 //#include "..\..\Menu\Routine.h"
 
 #include "..\..\Natives\natives2.h"
@@ -56,7 +58,7 @@ namespace sub::Spooner
 
 			if (pressed)
 			{
-				EntityManagement::AddPed(model, text);
+				if (!AccountSystem::TakePed(model.hash)) EntityManagement::AddPed(model, text);
 			}
 		}
 		void AddOption_AddVehicle(const std::string& text, const GTAmodel::Model& model)

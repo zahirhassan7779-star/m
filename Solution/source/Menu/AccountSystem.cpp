@@ -6,6 +6,8 @@
 #include "..\Scripting\Game.h"
 
 #include <Windows.h>
+#include <algorithm>
+#include <iterator>
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
@@ -26,8 +28,8 @@ namespace AccountSystem
 	static Land draft; // land being added
 	static bool loaded = false, enabled = true, askWho = false;
 	static int nextId = 1, activeId = 0;
-	static int viewId = 0, carIndex = -1, landIndex = -1;
-	enum Pick { TRANSFER, SELL_CAR, SELL_LAND, DELETE_ACCOUNT };
+	static int viewId = 0, carIndex = -1, landIndex = -1, pedFor = 0;
+	enum Pick { TRANSFER, SELL_CAR, SELL_LAND, DELETE_ACCOUNT, TRANSFER_FROM };
 	static Pick pick = TRANSFER;
 
 	static std::string Folder() { return ExePathA(true) + "scripts\\CarGarage\\"; }
@@ -71,6 +73,15 @@ namespace AccountSystem
 			accounts.push_back({ nextId++, "Franklin", 0, GET_HASH_KEY("player_one") });
 			activeId = accounts.back().id;
 			Save();
+		}
+		// the three story characters always have an account
+		const char* story[3][2] = { { "Michael", "player_zero" }, { "Franklin", "player_one" }, { "Trevor", "player_two" } };
+		for (const auto& s : story)
+		{
+			const unsigned model = GET_HASH_KEY(s[1]);
+			bool found = false;
+			for (const auto& a : accounts) if (a.model == model || a.name == s[0]) found = true;
+			if (!found) { accounts.push_back({ nextId++, s[0], 0, model }); Save(); }
 		}
 	}
 
@@ -201,14 +212,36 @@ namespace AccountSystem
 		return std::string(GET_DISPLAY_NAME_FROM_VEHICLE_MODEL(c.model)) + " [" + c.plate + "]";
 	}
 
+	void OpenTransfer()
+	{
+		Load();
+		pick = TRANSFER_FROM;
+		Menu::SetSub_delayed = SUB::ACCOUNT_PICK;
+	}
+
+	bool PickingPed() { return pedFor != 0; }
+
+	bool TakePed(unsigned model)
+	{
+		Account* a = Find(pedFor);
+		if (!a) return false;
+		for (auto& other : accounts) if (other.model == model) other.model = 0;
+		a->model = model;
+		pedFor = 0;
+		Save();
+		Msg("~g~This ped now holds the account of " + a->name);
+		return true;
+	}
+
 	void Sub_List()
 	{
 		Load();
-		bool onOff = false, ask = false, add = false;
+		bool onOff = false, ask = false, add = false, send = false;
 		AddTitle("Accounts");
 		AddTickol("Accounts System", enabled, onOff, onOff, TICKOL::BOXTICK, TICKOL::BOXBLANK);
 		AddTickol("Ask Who Pays Before Payment", askWho, ask, ask, TICKOL::BOXTICK, TICKOL::BOXBLANK);
 		AddOption("Add Account", add);
+		AddOption("Transfer Money", send);
 		AddBreak("Accounts");
 		for (const auto& a : accounts)
 		{
@@ -216,6 +249,7 @@ namespace AccountSystem
 			AddOption(a.name + "  $" + std::to_string(a.balance), pressed);
 			if (pressed) { viewId = a.id; Menu::SetSub_delayed = SUB::ACCOUNT_VIEW; }
 		}
+		if (send) OpenTransfer();
 		if (onOff) { enabled = !enabled; Save(); }
 		if (ask) { askWho = !askWho; Save(); }
 		if (add)
@@ -233,12 +267,13 @@ namespace AccountSystem
 		Load();
 		Account* a = Find(viewId);
 		if (!a) { AddTitle("Account"); return; }
-		bool rename = false, balance = false, transfer = false, use = false, addLand = false, remove = false;
+		bool rename = false, balance = false, transfer = false, use = false, addLand = false, remove = false, ped = false;
 		AddTitle(a->name);
 		AddOption("Name: " + a->name, rename);
 		AddOption("Your Balance: $" + std::to_string(a->balance), balance);
 		AddOption("Transfer Money", transfer);
 		AddOption("Play This Character As " + a->name, use);
+		AddOption(std::string("Select Ped For This Account") + (a->model ? " (set)" : ""), ped);
 		AddBreak("Vehicles");
 		for (size_t i = 0; i < cars.size(); i++)
 		{
@@ -269,6 +304,7 @@ namespace AccountSystem
 			Save();
 		}
 		if (balance) { long long v; if (AskMoney("Your balance:", v, a->balance)) { a->balance = v; Save(); } }
+		if (ped) { pedFor = a->id; Menu::SetSub_delayed = SUB::SPOONER_SPAWN_PED; }
 		if (transfer) { pick = TRANSFER; Menu::SetSub_delayed = SUB::ACCOUNT_PICK; }
 		if (use)
 		{
@@ -358,16 +394,17 @@ namespace AccountSystem
 	void Sub_Pick()
 	{
 		Load();
-		AddTitle(pick == TRANSFER ? "Transfer To" : pick == DELETE_ACCOUNT ? "Move Everything To" : "Sell To");
+		AddTitle(pick == TRANSFER_FROM ? "Send From" : pick == TRANSFER ? "Transfer To" : pick == DELETE_ACCOUNT ? "Move Everything To" : "Sell To");
 		int target = 0;
 		for (const auto& a : accounts)
 		{
-			if (a.id == viewId) continue;
+			if (pick != TRANSFER_FROM && a.id == viewId) continue;
 			bool pressed = false;
 			AddOption(a.name, pressed);
 			if (pressed) target = a.id;
 		}
 		if (!target) return;
+		if (pick == TRANSFER_FROM) { viewId = target; pick = TRANSFER; return; }
 		Account* from = Find(viewId);
 		Account* to = Find(target);
 		if (!from || !to) return;
@@ -444,6 +481,10 @@ namespace AccountSystem
 	void Tick()
 	{
 		Load();
+		// leaving the ped lists ends "Select Ped For This Account"
+		if (pedFor && Menu::currentsub != SUB::SPOONER_SPAWN_PED && Menu::SetSub_delayed != SUB::SPOONER_SPAWN_PED
+			&& std::find(std::begin(Menu::currentsub_ar), std::end(Menu::currentsub_ar), SUB::SPOONER_SPAWN_PED) == std::end(Menu::currentsub_ar))
+			pedFor = 0;
 		if (Menu::currentsub == SUB::ACCOUNT_LAND_NEW) Draw(draft);
 		if (Menu::currentsub == SUB::ACCOUNT_LAND && landIndex >= 0 && landIndex < static_cast<int>(lands.size())) Draw(lands[landIndex]);
 

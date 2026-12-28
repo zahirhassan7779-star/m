@@ -19,5 +19,8 @@ namespace AccountSystem
 	void Sub_Land();
 	void Sub_NewLand();
 	void Sub_Pick();
+	void OpenTransfer();                                    // choose sender, then receiver
+	bool PickingPed();                                      // "Select Ped For This Account" is open
+	bool TakePed(unsigned model);                           // true = the ped was taken for the account, do not spawn it
 	void Tick();
 }

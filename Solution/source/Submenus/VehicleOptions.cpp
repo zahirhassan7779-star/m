@@ -145,6 +145,27 @@ namespace sub
 			AddToggle("Disable Vehicle Siren", loop_vehicle_disableSiren, null, disableSiren_off);
 		if (bMyPedIsInVehicle)
 			AddTexter("CMOD_MOD_MNT", fixCarTexterVal, fixCarTexter, VehicleOpsFixCar_, bFixCar_plus, bFixCar_minus, true); // Fix & Wash
+		if (bMyPedIsInVehicle)
+		{
+			bool bPaintOnly = false, bGlassOnly = false;
+			AddOption("Repair Only Paint", bPaintOnly);
+			AddOption("Repair Only Windows", bGlassOnly);
+			if (bPaintOnly || bGlassOnly)
+			{
+				if (!IS_PED_IN_ANY_VEHICLE(PLAYER_PED_ID(), 0)) Game::Print::PrintBottomCentre("~r~Error:~s~ You are not in a vehicle.");
+				else
+				{
+					const Vehicle repairVeh = GET_VEHICLE_PED_IS_IN(PLAYER_PED_ID(), 0);
+					GTAvehicle(repairVeh).RequestControlOnce();
+					if (bPaintOnly)
+					{
+						REMOVE_DECALS_FROM_VEHICLE(repairVeh); // scratches and marks
+						SET_VEHICLE_DIRT_LEVEL(repairVeh, 0.0f);
+					}
+					else for (int w = 0; w <= 7; w++) FIX_VEHICLE_WINDOW(repairVeh, w);
+				}
+			}
+		}
 		AddOption("Teleport Into Closest Vehicle", VehicleOpsTeleportClosestCar_);
 		AddOption("Vehicle Spawner", obj_funny_veh_so_frz__off, nullFunc, SUB::SPAWNVEHICLE);
 		AddOption("Menyoo Customs", VehicleOps_sub_modshop, nullFunc, -1, true);

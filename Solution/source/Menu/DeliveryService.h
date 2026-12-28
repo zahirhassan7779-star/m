@@ -5,7 +5,10 @@
 namespace DeliveryService
 {
 	void Sub_Menu();
-	void Sub_Pets();
+	void Sub_AllCars();                                    // full category list, add-on cars included
+	void AddCarOption(const std::string& text, unsigned long model);
+	void AskIdentity(int veh);                             // plate / registration name for a spawned car
+	void SpawnSettingRow();                                // on / off row for the question above
 	void Tick(); // call every frame
 	bool ChangePlate(int veh, const std::string& plate); // charges the plate price, false = do not change
 }

@@ -13,6 +13,7 @@
 
 #include "..\Menu\Menu.h"
 #include "..\Menu\Routine.h"
+#include "..\Menu\DeliveryService.h"
 
 #include "..\Natives\natives2.h"
 #include "..\Util\GTAmath.h"
@@ -886,6 +887,7 @@ namespace sub
 					_globalSpawnVehicle_neonCol.R, _globalSpawnVehicle_neonCol.G, _globalSpawnVehicle_neonCol.B,
 					_globalSpawnVehicle_PrimCol, _globalSpawnVehicle_SecCol);
 
+				DeliveryService::AskIdentity(vehicle);
 				if (!NETWORK_IS_IN_SESSION())
 					SET_VEHICLE_AS_NO_LONGER_NEEDED(&vehicle);
 			}
@@ -969,6 +971,7 @@ namespace sub
 					_globalSpawnVehicle_neonCol.R, _globalSpawnVehicle_neonCol.G, _globalSpawnVehicle_neonCol.B,
 					_globalSpawnVehicle_PrimCol, _globalSpawnVehicle_SecCol);
 
+				DeliveryService::AskIdentity(spawnedVehicle);
 				if (!NETWORK_IS_IN_SESSION())
 					SET_VEHICLE_AS_NO_LONGER_NEEDED(&spawnedVehicle);
 			}
@@ -1004,6 +1007,7 @@ namespace sub
 		AddToggle("Auto-Sit In Vehicle", _globalSpawnVehicle_autoSit);
 		AddToggle("Spawn Pre-Upgraded", _globalSpawnVehicle_autoUpgrade);
 		AddToggle("Spawn Invincible", _globalSpawnVehicle_invincible);
+		DeliveryService::SpawnSettingRow();
 		AddOption("Primary Paint", set_mspaint_index_10, nullFunc, SUB::MSPAINTS2); // Primary Paint
 		AddOption("Secondary Paint", set_mspaint_index_11, nullFunc, SUB::MSPAINTS2); // Secondary Paint
 		AddBreak("---Neons---");
@@ -1182,6 +1186,9 @@ namespace sub
 				break;
 			case SUB::SPAWNVEHICLE:
 				AddVSpawnOption_(vehModel.VehicleDisplayName(true), vehModel, Static_241);
+				break;
+			case SUB::DELIVERY_CARS:
+				DeliveryService::AddCarOption(vehModel.VehicleDisplayName(true), vehModel.hash);
 				break;
 
 			}
@@ -1378,6 +1385,9 @@ namespace sub
 						break;
 					case SUB::SPAWNVEHICLE:
 						AddVSpawnOption_(vehDisplayName, vehModel, Static_241);
+						break;
+					case SUB::DELIVERY_CARS:
+						DeliveryService::AddCarOption(vehDisplayName, vehModel.hash);
 						break;
 					}
 					/// one submenu back >>>

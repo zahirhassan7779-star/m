@@ -35,7 +35,6 @@ namespace sub
 		AddOption("Accounts", null, nullFunc, SUB::ACCOUNTS);
 		AddOption("Price System", null, nullFunc, SUB::PRICESYSTEM);
 		AddOption("Delivery & Service", null, nullFunc, SUB::DELIVERY);
-		AddOption("Pet Shop", null, nullFunc, SUB::PETSHOP);
 		AddOption("Settings", null, nullFunc, SUB::SETTINGS);
 
 		Static_240 = PLAYER_ID();

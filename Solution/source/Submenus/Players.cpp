@@ -13,6 +13,7 @@
 
 #include "..\Menu\Menu.h"
 #include "..\Menu\Routine.h"
+#include "..\Menu\AccountSystem.h"
 
 #include "..\Natives\natives2.h"
 #include "..\Scripting\Game.h"
@@ -51,7 +52,7 @@ namespace sub
 	void PlayersSubAMenu_()
 	{
 		bool bSpectateOn = false, bSpectateOff = false;
-		bool bSetWp = false;
+		bool bSetWp = false, bTransfer = false;
 
 		std::string spectatePlayerStr = "CM_SPECTATE";
 		if (Game::DoesGXTEntryExist(spectatePlayerStr))
@@ -63,6 +64,8 @@ namespace sub
 
 		AddTitle(Static_239); // Title = player name
 		AddOption("Set Waypoint To Player", bSetWp);
+		AddOption("Transfer Money", bTransfer);
+		if (bTransfer) AccountSystem::OpenTransfer();
 		AddLocal(spectatePlayerStr, loop_spectate_player == Static_240, bSpectateOn, bSpectateOff); // Spectate Player
 
 		if (bSpectateOn)
