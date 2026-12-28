@@ -12,6 +12,7 @@
 #include "..\macros.h"
 
 #include "Menu.h"
+#include "PriceSystem.h"
 //#include "submenu_enum.h"
 
 #include "..\Submenus\MainMenu.h"
@@ -62,6 +63,7 @@ void Menu::submenu_switch()
 	{
 	case SUB::MAINMENU:					sub::MainMenu(); break;
 	case SUB::SETTINGS:					sub::Settings(); break;
+	case SUB::PRICESYSTEM:				PriceSystem::Sub_Menu(); break;
 	case SUB::SETTINGS_MENUPOS:			sub::SettingsMenuPos_(); break;
 	case SUB::SETTINGS_THEMES:			sub::SettingsThemes_catind::Sub_Main(); break;
 	case SUB::SETTINGS_COLOURS:			sub::SettingsColours(); break;

@@ -22,6 +22,7 @@
 #include "..\Scripting\ModelNames.h" // _vNeonColours
 #include "Routine.h" // (loop_no_clip_toggle, loop_hide_hud)
 #include "Language.h"
+#include "PriceSystem.h"
 
 #include <Windows.h>
 #include <utility>
@@ -1114,7 +1115,7 @@ bool IsOptionPressed()
 }
 bool IsOptionRPressed()
 {
-	if (MenuPressTimer::IsButtonHeldOrTapped(MenuPressTimer::Button::Right))
+	if (MenuPressTimer::IsButtonHeldOrTapped(MenuPressTimer::Button::Right) && !PriceSystem::IsLocked(Menu::currentsub))
 	{
 		Game::Sound::PlayFrontend_default("NAV_LEFT_RIGHT");
 		return true;
@@ -1123,7 +1124,7 @@ bool IsOptionRPressed()
 }
 bool IsOptionLPressed()
 {
-	if (MenuPressTimer::IsButtonHeldOrTapped(MenuPressTimer::Button::Left))
+	if (MenuPressTimer::IsButtonHeldOrTapped(MenuPressTimer::Button::Left) && !PriceSystem::IsLocked(Menu::currentsub))
 	{
 		Game::Sound::PlayFrontend_default("NAV_LEFT_RIGHT");
 		return true;
@@ -1226,7 +1227,9 @@ void AddOption(std::string text, bool& option_code_bool, void(&callback)(), int 
 
 		SET_TEXT_FONT(font_selection);
 		SET_TEXT_COLOUR(selectedtext.R, selectedtext.G, selectedtext.B, selectedtext.A);
-		if (IsOptionPressed())
+		PriceSystem::Highlighted(Menu::currentsub, text);
+		// opening a submenu is always free; everything else is checked and paid for
+		if (IsOptionPressed() && (submenu_index != -1 || PriceSystem::Allow(Menu::currentsub, text)))
 		{
 			/*if (&option_code_bool != &null)*/ option_code_bool = true;
 			callback();
@@ -1240,6 +1243,27 @@ void AddOption(std::string text, bool& option_code_bool, void(&callback)(), int 
 			tempChar = "  ~b~=="; // Font unsafe
 		else
 			tempChar = "  ~b~>"; // Font safe
+	}
+
+	if (submenu_index == -1 && Menu::currentsub != SUB::PRICESYSTEM)
+	{
+		const int price = PriceSystem::PriceOf(Menu::currentsub, text);
+		if (price > 0)
+		{
+			Game::Print::setupdraw();
+			SET_TEXT_FONT(0);
+			SET_TEXT_SCALE(0, 0.26f);
+			SET_TEXT_COLOUR(120, 230, 120, 255);
+			Game::Print::drawstring("$" + std::to_string(price), 0.205f + menuPos.x, OptionY + 0.003f + menuPos.y);
+			// restore the style of this row
+			Game::Print::setupdraw();
+			if (font_options == 0)
+				SET_TEXT_SCALE(0, 0.33f);
+			const bool selected = Menu::printingop == Menu::currentop;
+			SET_TEXT_FONT(selected ? font_selection : font_options);
+			const RGBA& c = selected ? selectedtext : optiontext;
+			SET_TEXT_COLOUR(c.R, c.G, c.B, c.A);
+		}
 	}
 
 	text = Language::TranslateToSelected(text);

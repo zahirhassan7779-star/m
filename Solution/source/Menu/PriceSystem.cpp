@@ -1,0 +1,226 @@
+#include "PriceSystem.h"
+#include "Menu.h"
+#include "..\Util\ExePath.h"
+#include "..\Util\GTAmath.h"
+#include "..\Util\keyboard.h"
+#include "..\Natives\natives2.h"
+#include "..\Scripting\Game.h"
+
+#include <Windows.h>
+#include <algorithm>
+#include <cstdlib>
+#include <fstream>
+#include <map>
+#include <sstream>
+#include <vector>
+
+namespace PriceSystem
+{
+	static bool loaded = false, enabled = true, stationOnly = false;
+	static int scope = 0; // 0 all cars, 1 model, 2 model + plate, 3 plate
+	static const char* scopeNames[] = { "All Cars", "This Model", "This Model + Plate", "This Plate" };
+	static std::map<std::string, int> prices;            // scopeKey|sub|label -> price
+	static std::vector<Vector3> stations;
+
+	static std::string Folder() { return ExePathA(true) + "scripts\\CarGarage\\"; }
+
+	static void Save()
+	{
+		CreateDirectoryA((ExePathA(true) + "scripts").c_str(), nullptr);
+		CreateDirectoryA(Folder().c_str(), nullptr);
+		std::ofstream f(Folder() + "menyoo_prices.txt");
+		f << "set\t" << enabled << "\t" << scope << "\n";
+		for (const auto& p : prices) f << "price\t" << p.first << "\t" << p.second << "\n";
+		// stations.txt is also read by CarGarage.cs
+		std::ofstream s(Folder() + "stations.txt");
+		s << "only " << (stationOnly ? 1 : 0) << "\n";
+		for (const auto& v : stations) s << v.x << " " << v.y << " " << v.z << "\n";
+	}
+
+	static void Load()
+	{
+		if (loaded) return;
+		loaded = true;
+		std::ifstream f(Folder() + "menyoo_prices.txt");
+		std::string line;
+		while (std::getline(f, line))
+		{
+			std::vector<std::string> a;
+			std::stringstream ss(line);
+			std::string part;
+			while (std::getline(ss, part, '\t')) a.push_back(part);
+			if (a.size() != 3) continue;
+			if (a[0] == "set") { enabled = a[1] == "1"; scope = std::atoi(a[2].c_str()) & 3; }
+			else if (a[0] == "price") prices[a[1]] = std::atoi(a[2].c_str());
+		}
+		std::ifstream s(Folder() + "stations.txt");
+		while (std::getline(s, line))
+		{
+			if (line.rfind("only ", 0) == 0) { stationOnly = line == "only 1"; continue; }
+			std::stringstream ss(line);
+			float x, y, z;
+			if (ss >> x >> y >> z) stations.push_back(Vector3(x, y, z));
+		}
+	}
+
+	static std::string CarKey(int s)
+	{
+		if (s == 0) return "*";
+		Ped ped = PLAYER_PED_ID();
+		Vehicle veh = GET_VEHICLE_PED_IS_IN(ped, true);
+		if (!DOES_ENTITY_EXIST(veh)) return "";
+		std::string model = std::to_string(GET_ENTITY_MODEL(veh));
+		std::string plate = GET_VEHICLE_NUMBER_PLATE_TEXT(veh);
+		if (s == 1) return "M" + model;
+		if (s == 2) return "MP" + model + ":" + plate;
+		return "P" + plate;
+	}
+
+	static std::string Id(int sub, const std::string& label) { return std::to_string(sub) + "|" + label; }
+
+	// most specific saved price wins
+	int PriceOf(int sub, const std::string& label)
+	{
+		Load();
+		for (int s : { 2, 3, 1, 0 })
+		{
+			const std::string car = CarKey(s);
+			if (car.empty()) continue;
+			auto it = prices.find(car + "|" + Id(sub, label));
+			if (it != prices.end()) return it->second;
+		}
+		return 0;
+	}
+
+	static bool AtStation()
+	{
+		const Vector3 me = GET_ENTITY_COORDS(PLAYER_PED_ID(), 1);
+		for (const auto& v : stations)
+		{
+			const float dx = v.x - me.x, dy = v.y - me.y, dz = v.z - me.z;
+			if (dx * dx + dy * dy + dz * dz < 15.0f * 15.0f) return true;
+		}
+		return false;
+	}
+
+	bool IsLocked(int sub)
+	{
+		Load();
+		const bool vehicleMenu = (sub >= SUB::VEHICLEOPS && sub <= SUB::MSLIGHTS) || sub == SUB::VEHICLE_SAVER || sub == SUB::VEHICLE_SAVER_INITEM;
+		return enabled && stationOnly && vehicleMenu && !AtStation();
+	}
+
+	// money of the three story characters
+	static bool Pay(int cost)
+	{
+		const Hash model = GET_ENTITY_MODEL(PLAYER_PED_ID());
+		const char* stat = nullptr;
+		if (model == GET_HASH_KEY("player_zero")) stat = "SP0_TOTAL_CASH";
+		else if (model == GET_HASH_KEY("player_one")) stat = "SP1_TOTAL_CASH";
+		else if (model == GET_HASH_KEY("player_two")) stat = "SP2_TOTAL_CASH";
+		if (!stat)
+		{
+			Game::Print::PrintBottomCentre("~r~Prices need Michael, Franklin or Trevor");
+			return false;
+		}
+		int cash = 0;
+		STAT_GET_INT(GET_HASH_KEY(stat), &cash, -1);
+		if (cash < cost)
+		{
+			Game::Print::PrintBottomCentre("~r~Not enough money: $" + std::to_string(cost));
+			return false;
+		}
+		STAT_SET_INT(GET_HASH_KEY(stat), cash - cost, 1);
+		Game::Print::PrintBottomCentre("-$" + std::to_string(cost));
+		return true;
+	}
+
+	bool Allow(int sub, const std::string& label)
+	{
+		Load();
+		if (!enabled || sub == SUB::PRICESYSTEM) return true;
+		if (IsLocked(sub))
+		{
+			Game::Print::PrintBottomCentre("~r~Go to a marked service station");
+			return false;
+		}
+		const int cost = PriceOf(sub, label);
+		return cost <= 0 || Pay(cost);
+	}
+
+	// returns false if the keyboard was cancelled or the text is not a number
+	static bool AskPrice(int current, int& out)
+	{
+		const std::string text = Game::InputBox("", 9U, "Enter price:", std::to_string(current));
+		if (text.empty() || text.find_first_not_of("0123456789") != std::string::npos) return false;
+		out = std::atoi(text.c_str());
+		return true;
+	}
+
+	static void SetPrice(const std::string& key, int current)
+	{
+		int value = 0;
+		if (!AskPrice(current, value)) return;
+		if (value > 0) prices[key] = value;
+		else prices.erase(key);
+		Save();
+	}
+
+	void Highlighted(int sub, const std::string& label)
+	{
+		if (sub == SUB::PRICESYSTEM) return;
+		if (!(GetAsyncKeyState(VK_SHIFT) & 0x8000) || !IsKeyJustUp(VirtualKey::P)) return;
+		Load();
+		const std::string car = CarKey(scope);
+		if (car.empty()) { Game::Print::PrintBottomCentre("~r~Sit in a car first"); return; }
+		SetPrice(car + "|" + Id(sub, label), PriceOf(sub, label));
+	}
+
+	void Sub_Menu()
+	{
+		Load();
+		bool onOff = false, lockToggle = false, nextScope = false, mark = false, unmark = false;
+
+		AddTitle("Price System");
+		AddTickol("Price System", enabled, onOff, onOff, TICKOL::BOXTICK, TICKOL::BOXBLANK);
+		AddTickol("Vehicle Options Only At Service Station", stationOnly, lockToggle, lockToggle, TICKOL::BOXTICK, TICKOL::BOXBLANK);
+		AddOption(std::string("Shift+P Sets Price For: ") + scopeNames[scope], nextScope);
+		AddOption("Mark Service Station Here", mark);
+		AddOption("Remove Nearest Station (" + std::to_string(stations.size()) + " saved)", unmark);
+
+		AddBreak("Saved Prices (Accept: change, 0: delete)");
+		std::string edit;
+		for (const auto& p : prices)
+		{
+			const size_t a = p.first.find('|'), b = p.first.find('|', a + 1);
+			const std::string car = p.first.substr(0, a);
+			bool pressed = false;
+			AddOption(p.first.substr(b + 1) + (car == "*" ? "" : " [" + car + "]") + "  $" + std::to_string(p.second), pressed);
+			if (pressed) edit = p.first;
+		}
+
+		if (onOff) { enabled = !enabled; Save(); }
+		if (lockToggle)
+		{
+			if (!stationOnly && stations.empty()) Game::Print::PrintBottomCentre("~r~Mark a station first");
+			else { stationOnly = !stationOnly; Save(); }
+		}
+		if (nextScope) { scope = (scope + 1) % 4; Save(); }
+		// while locked, stations can only be changed with the lock switched off
+		if ((mark || unmark) && stationOnly) { Game::Print::PrintBottomCentre("~r~Switch the station lock off first"); return; }
+		if (mark)
+		{
+			stations.push_back(GET_ENTITY_COORDS(PLAYER_PED_ID(), 1));
+			Save();
+			Game::Print::PrintBottomCentre("Service station marked");
+		}
+		if (unmark && !stations.empty())
+		{
+			const Vector3 me = GET_ENTITY_COORDS(PLAYER_PED_ID(), 1);
+			auto dist = [&me](const Vector3& v) { return (v.x - me.x) * (v.x - me.x) + (v.y - me.y) * (v.y - me.y); };
+			stations.erase(std::min_element(stations.begin(), stations.end(), [&dist](const Vector3& l, const Vector3& r) { return dist(l) < dist(r); }));
+			Save();
+		}
+		if (!edit.empty()) SetPrice(edit, prices[edit]);
+	}
+}
