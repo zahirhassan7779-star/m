@@ -32,8 +32,10 @@ namespace sub
 		AddOption("Object Spooner", null, nullFunc, SUB::SPOONER_MAIN);
 		//AddOption("Lighting Options", null, nullFunc, SUB::OBJECTSPAWNER_LIGHTINGOPS);
 		AddOption("Misc Options", null, nullFunc, SUB::MISCOPS);
+		AddOption("Accounts", null, nullFunc, SUB::ACCOUNTS);
 		AddOption("Price System", null, nullFunc, SUB::PRICESYSTEM);
 		AddOption("Delivery & Service", null, nullFunc, SUB::DELIVERY);
+		AddOption("Pet Shop", null, nullFunc, SUB::PETSHOP);
 		AddOption("Settings", null, nullFunc, SUB::SETTINGS);
 
 		Static_240 = PLAYER_ID();

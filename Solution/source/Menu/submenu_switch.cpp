@@ -13,6 +13,7 @@
 
 #include "Menu.h"
 #include "PriceSystem.h"
+#include "AccountSystem.h"
 #include "DeliveryService.h"
 //#include "submenu_enum.h"
 
@@ -66,6 +67,13 @@ void Menu::submenu_switch()
 	case SUB::SETTINGS:					sub::Settings(); break;
 	case SUB::PRICESYSTEM:				PriceSystem::Sub_Menu(); break;
 	case SUB::DELIVERY:					DeliveryService::Sub_Menu(); break;
+	case SUB::PETSHOP:						DeliveryService::Sub_Pets(); break;
+	case SUB::ACCOUNTS:	AccountSystem::Sub_List(); break;
+	case SUB::ACCOUNT_VIEW:	AccountSystem::Sub_View(); break;
+	case SUB::ACCOUNT_VEHICLE:	AccountSystem::Sub_Vehicle(); break;
+	case SUB::ACCOUNT_LAND:	AccountSystem::Sub_Land(); break;
+	case SUB::ACCOUNT_LAND_NEW:	AccountSystem::Sub_NewLand(); break;
+	case SUB::ACCOUNT_PICK:	AccountSystem::Sub_Pick(); break;
 	case SUB::SETTINGS_MENUPOS:			sub::SettingsMenuPos_(); break;
 	case SUB::SETTINGS_THEMES:			sub::SettingsThemes_catind::Sub_Main(); break;
 	case SUB::SETTINGS_COLOURS:			sub::SettingsColours(); break;

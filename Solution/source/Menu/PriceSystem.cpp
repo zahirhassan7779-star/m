@@ -1,5 +1,6 @@
 #include "PriceSystem.h"
 #include "Menu.h"
+#include "AccountSystem.h"
 #include "..\Util\ExePath.h"
 #include "..\Util\GTAmath.h"
 #include "..\Util\keyboard.h"
@@ -104,9 +105,22 @@ namespace PriceSystem
 
 	static std::string Id(int sub, const std::string& label) { return std::to_string(sub) + "|" + label; }
 
+	// account menus and ped menus never have a price (pet shop is separate)
+	static bool IsPedMenu(int sub)
+	{
+		return (sub >= SUB::ACCOUNTS && sub <= SUB::ACCOUNT_PICK)
+			|| (sub >= SUB::ANIMATIONSUB && sub <= SUB::PEDDECALS_INZONE)
+			|| (sub >= SUB::PEDDAMAGET_CATEGORYLIST && sub <= SUB::PED_HEADFEATURES_SKINTONE)
+			|| (sub >= SUB::SPOONER_PEDOPS && sub <= SUB::SPOONER_PEDOPS_WEAPON_INCATEGORY)
+			|| sub == SUB::SPOONER_SPAWN_PED || sub == SUB::PEDGUN || sub == SUB::PEDGUN_ALLPEDS
+			|| sub == SUB::CLONECOMPANIONSUB || sub == SUB::PEDEXPLOSIONSUB || sub == SUB::ANIMALRIDING
+			|| sub == SUB::PEDFLAGMANAGER_NAMEDLIST || sub == SUB::PEDFLAGMANAGER_CUSTOM;
+	}
+
 	// most specific saved price wins
 	int PriceOf(int sub, const std::string& label)
 	{
+		if (IsPedMenu(sub)) return 0;
 		Load();
 		for (int s : { 2, 3, 1, 0 })
 		{
@@ -138,8 +152,14 @@ namespace PriceSystem
 	}
 
 	// money of the three story characters
-	bool Pay(int cost)
+	bool Pay(int cost, int preferred, int* payer)
 	{
+		if (AccountSystem::Enabled())
+		{
+			const int id = AccountSystem::Pay(cost, preferred);
+			if (payer) *payer = id;
+			return id != 0;
+		}
 		const Hash model = GET_ENTITY_MODEL(PLAYER_PED_ID());
 		const char* stat = nullptr;
 		if (model == GET_HASH_KEY("player_zero")) stat = "SP0_TOTAL_CASH";
@@ -172,7 +192,13 @@ namespace PriceSystem
 			return false;
 		}
 		const int cost = PriceOf(sub, label);
-		return cost <= 0 || Pay(cost);
+		if (cost <= 0) return true;
+		// work on a car is paid by the person it is registered to
+		int owner = 0;
+		const bool carMenu = (sub >= SUB::VEHICLEOPS && sub <= SUB::MSLIGHTS && !(sub >= SUB::SPAWNVEHICLE && sub <= SUB::FUNNYVEHICLES))
+			|| (sub == SUB::DELIVERY && (label.rfind("Repair Car", 0) == 0 || label.rfind("Wash Car", 0) == 0));
+		if (carMenu) owner = AccountSystem::OwnerOfVehicle(GET_VEHICLE_PED_IS_IN(PLAYER_PED_ID(), true));
+		return Pay(cost, owner);
 	}
 
 	// returns false if the keyboard was cancelled or the text is not a number
@@ -197,8 +223,9 @@ namespace PriceSystem
 	{
 		if (sub == SUB::PRICESYSTEM) return;
 		if (!(GetAsyncKeyState(VK_SHIFT) & 0x8000) || !IsKeyJustUp(VirtualKey::P)) return;
+		if (IsPedMenu(sub)) { Game::Print::PrintBottomCentre("No price in this menu"); return; }
 		Load();
-		const std::string car = CarKey(scope);
+		const std::string car = CarKey(sub == SUB::PETSHOP ? 0 : scope); // pet prices do not depend on a car
 		if (car.empty()) { Game::Print::PrintBottomCentre("~r~Sit in a car first"); return; }
 		SetPrice(car + "|" + Id(sub, label), PriceOf(sub, label));
 	}

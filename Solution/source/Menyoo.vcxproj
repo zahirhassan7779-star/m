@@ -99,6 +99,7 @@
     <ClCompile Include="Scripting\GTAprop.cpp" />
     <ClCompile Include="Menu\Menu.cpp" />
     <ClCompile Include="Menu\PriceSystem.cpp" />
+    <ClCompile Include="Menu\AccountSystem.cpp" />
     <ClCompile Include="Menu\DeliveryService.cpp" />
     <ClCompile Include="Scripting\Model.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">NotUsing</PrecompiledHeader>
@@ -127,6 +128,7 @@
     <ClInclude Include="Menu\FolderPreviewBmps.h" />
     <ClInclude Include="Menu\Language.h" />
     <ClInclude Include="Menu\PriceSystem.h" />
+    <ClInclude Include="Menu\AccountSystem.h" />
     <ClInclude Include="Menu\DeliveryService.h" />
     <ClInclude Include="Menu\MenuConfig.h" />
     <ClInclude Include="Menu\Routine.h" />

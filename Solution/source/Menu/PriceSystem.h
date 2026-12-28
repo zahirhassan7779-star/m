@@ -9,6 +9,6 @@ namespace PriceSystem
 	void Highlighted(int sub, const std::string& label); // Shift+P on the highlighted option
 	int PriceOf(int sub, const std::string& label);
 	bool AtStation();                                    // near a marked service station
-	bool Pay(int cost);                                  // take money from the story character
+	bool Pay(int cost, int preferred = 0, int* payer = nullptr);                                  // take money from the story character
 	void Sub_Menu();
 }

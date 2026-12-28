@@ -7,6 +7,7 @@
 * the Free Software Foundation, either version 3 of the License, or
 * (at your option) any later version.
 */
+#include "AccountSystem.h"
 #include "DeliveryService.h"
 #include "Routine.h"
 
@@ -134,6 +135,7 @@ inline void MenyooMain()
 
 		Menu::Tick();
 		DeliveryService::Tick();
+		AccountSystem::Tick();
 		sub::Spooner::FileManagement::AutoCycle::Tick();
 		TickMenyooConfig();
 		TickRainbowFader();

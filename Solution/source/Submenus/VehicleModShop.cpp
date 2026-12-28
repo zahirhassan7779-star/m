@@ -13,6 +13,8 @@
 
 #include "..\Menu\Menu.h"
 #include "..\Menu\Routine.h"
+#include "..\Menu\DeliveryService.h"
+#include "..\Menu\AccountSystem.h"
 
 #include "..\Natives\natives2.h"
 #include "..\Util\GTAmath.h"
@@ -1917,6 +1919,7 @@ namespace sub
 		AddNumber(Game::GetGXTEntry("CMOD_MOD_LGT_H", "Headlights") + " Intensity", headLightsMultVal, 2, ms_light_int_1, ms_light_int_plus, ms_light_int_minus);
 		AddTexter(Game::GetGXTEntry("CMOD_MOD_PLA", "Plate") + " " + Game::GetGXTEntry("FMMC_MTYPE", "Type"), veh_plate_current, ms_vPlateTypeNames, null, veh_plate_plus, veh_plate_minus);
 		AddTexter(Game::GetGXTEntry("CMOD_MOD_18_D", "Plate Text"), 0, std::vector<std::string>{ms_plateText}, veh_plate_text_set);
+		AccountSystem::RegistrationOption(Static_12);
 		AddOption(Game::GetGXTEntry("CMM_MOD_G3", "Engine") + " " + Game::GetGXTEntry("VEUI_AUD_TIT", "Sound"), null, nullFunc, SUB::MSENGINESOUND);
 		AddNumber("Horse Power Multiplier", rpmMultVal, 2, rpm_input, rpm_plus, rpm_minus);
 		AddNumber("Torque Multiplier", torqueMultVal, 2, torque_input, torque_plus, torque_minus);
@@ -2179,9 +2182,12 @@ namespace sub
 			std::string inputStr = Game::InputBox("", 8U + 1 - 1, "CMOD_MOD_18_D", ms_plateText);
 			if (inputStr.length() > 0 && inputStr.length() <= 8)
 			{
-				vehicle.RequestControl(400);
-				vehicle.NumberPlateText_set(inputStr);
-				Game::Print::PrintBottomLeft("CMOD_PLATEFIT", true);
+				if (DeliveryService::ChangePlate(Static_12, inputStr))
+				{
+					vehicle.RequestControl(400);
+					vehicle.NumberPlateText_set(inputStr);
+					Game::Print::PrintBottomLeft("CMOD_PLATEFIT", true);
+				}
 			}
 			else Game::Print::PrintError_InvalidInput();
 			//OnscreenKeyboard::State::Set(OnscreenKeyboard::Purpose::CustomsPlateText, std::string(), 8U, "CMOD_MOD_18_D", ms_plateText);
