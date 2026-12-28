@@ -24,7 +24,13 @@ namespace PriceSystem
 
 	static std::string Folder() { return ExePathA(true) + "scripts\\CarGarage\\"; }
 
-	static void Save()
+	// undo / redo of prices, stations and settings (kept until the game closes)
+	struct State { bool enabled, stationOnly; int scope; std::map<std::string, int> prices; std::vector<Vector3> stations; };
+	static State last;
+	static std::vector<State> undoStack, redoStack;
+	static State Current() { return { enabled, stationOnly, scope, prices, stations }; }
+
+	static void Write()
 	{
 		CreateDirectoryA((ExePathA(true) + "scripts").c_str(), nullptr);
 		CreateDirectoryA(Folder().c_str(), nullptr);
@@ -35,6 +41,25 @@ namespace PriceSystem
 		std::ofstream s(Folder() + "stations.txt");
 		s << "only " << (stationOnly ? 1 : 0) << "\n";
 		for (const auto& v : stations) s << v.x << " " << v.y << " " << v.z << "\n";
+	}
+
+	static void Save()
+	{
+		undoStack.push_back(last);
+		redoStack.clear();
+		last = Current();
+		Write();
+	}
+
+	static void Step(std::vector<State>& from, std::vector<State>& to)
+	{
+		if (from.empty()) { Game::Print::PrintBottomCentre("Nothing left"); return; }
+		to.push_back(last);
+		last = from.back();
+		from.pop_back();
+		enabled = last.enabled; stationOnly = last.stationOnly; scope = last.scope;
+		prices = last.prices; stations = last.stations;
+		Write();
 	}
 
 	static void Load()
@@ -61,6 +86,7 @@ namespace PriceSystem
 			float x, y, z;
 			if (ss >> x >> y >> z) stations.push_back(Vector3(x, y, z));
 		}
+		last = Current();
 	}
 
 	static std::string CarKey(int s)
@@ -92,8 +118,9 @@ namespace PriceSystem
 		return 0;
 	}
 
-	static bool AtStation()
+	bool AtStation()
 	{
+		Load();
 		const Vector3 me = GET_ENTITY_COORDS(PLAYER_PED_ID(), 1);
 		for (const auto& v : stations)
 		{
@@ -111,7 +138,7 @@ namespace PriceSystem
 	}
 
 	// money of the three story characters
-	static bool Pay(int cost)
+	bool Pay(int cost)
 	{
 		const Hash model = GET_ENTITY_MODEL(PLAYER_PED_ID());
 		const char* stat = nullptr;
@@ -179,7 +206,7 @@ namespace PriceSystem
 	void Sub_Menu()
 	{
 		Load();
-		bool onOff = false, lockToggle = false, nextScope = false, mark = false, unmark = false;
+		bool onOff = false, lockToggle = false, nextScope = false, mark = false, unmark = false, undo = false, redo = false;
 
 		AddTitle("Price System");
 		AddTickol("Price System", enabled, onOff, onOff, TICKOL::BOXTICK, TICKOL::BOXBLANK);
@@ -188,6 +215,8 @@ namespace PriceSystem
 		AddOption("Mark Service Station Here", mark);
 		AddOption("Remove Nearest Station (" + std::to_string(stations.size()) + " saved)", unmark);
 
+		AddOption("Undo (" + std::to_string(undoStack.size()) + ")", undo);
+		AddOption("Redo (" + std::to_string(redoStack.size()) + ")", redo);
 		AddBreak("Saved Prices (Accept: change, 0: delete)");
 		std::string edit;
 		for (const auto& p : prices)
@@ -199,6 +228,13 @@ namespace PriceSystem
 			if (pressed) edit = p.first;
 		}
 
+		if (undo || redo)
+		{
+			// the station lock must not be escaped with undo
+			if (stationOnly && !AtStation()) Game::Print::PrintBottomCentre("~r~Go to a service station first");
+			else Step(undo ? undoStack : redoStack, undo ? redoStack : undoStack);
+			return;
+		}
 		if (onOff) { enabled = !enabled; Save(); }
 		if (lockToggle)
 		{

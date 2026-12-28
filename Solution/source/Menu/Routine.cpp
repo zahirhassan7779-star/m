@@ -7,6 +7,7 @@
 * the Free Software Foundation, either version 3 of the License, or
 * (at your option) any later version.
 */
+#include "DeliveryService.h"
 #include "Routine.h"
 
 #include "..\macros.h"
@@ -132,6 +133,7 @@ inline void MenyooMain()
 		DxHookIMG::DxTexture::GlobalDrawOrderRef() = -9999;
 
 		Menu::Tick();
+		DeliveryService::Tick();
 		sub::Spooner::FileManagement::AutoCycle::Tick();
 		TickMenyooConfig();
 		TickRainbowFader();

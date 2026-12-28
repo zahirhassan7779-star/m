@@ -8,5 +8,7 @@ namespace PriceSystem
 	bool Allow(int sub, const std::string& label);       // lock check + payment, call when an option is pressed
 	void Highlighted(int sub, const std::string& label); // Shift+P on the highlighted option
 	int PriceOf(int sub, const std::string& label);
+	bool AtStation();                                    // near a marked service station
+	bool Pay(int cost);                                  // take money from the story character
 	void Sub_Menu();
 }
