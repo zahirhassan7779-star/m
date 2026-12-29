@@ -10,5 +10,7 @@ namespace PriceSystem
 	int PriceOf(int sub, const std::string& label);
 	bool AtStation();                                    // near a marked service station
 	bool Pay(int cost, int preferred = 0, int* payer = nullptr);                                  // take money from the story character
+	void Receive(long long amount);                      // add sale money to the story character
+	bool CanReceive();
 	void Sub_Menu();
 }

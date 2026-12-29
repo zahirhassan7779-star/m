@@ -182,6 +182,18 @@ namespace AccountSystem
 		Save();
 	}
 
+	std::string SellToNpc(const std::string& plate, unsigned model, long long amount)
+	{
+		Load();
+		const int i = CarAt(plate, model);
+		Account* a = Find(i < 0 ? CurrentId() : cars[i].owner);
+		if (!a) a = Find(CurrentId());
+		a->balance += amount;
+		if (i >= 0) { cars.erase(cars.begin() + i); carIndex = -1; }
+		Save();
+		return a->name;
+	}
+
 	void Replate(const std::string& oldPlate, unsigned model, const std::string& newPlate)
 	{
 		Load();

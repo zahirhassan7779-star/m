@@ -15,6 +15,7 @@
 #include "PriceSystem.h"
 #include "AccountSystem.h"
 #include "DeliveryService.h"
+#include "SellService.h"
 //#include "submenu_enum.h"
 
 #include "..\Submenus\MainMenu.h"
@@ -67,6 +68,7 @@ void Menu::submenu_switch()
 	case SUB::SETTINGS:					sub::Settings(); break;
 	case SUB::PRICESYSTEM:				PriceSystem::Sub_Menu(); break;
 	case SUB::DELIVERY:					DeliveryService::Sub_Menu(); break;
+	case SUB::SELLCAR:						SellService::Sub_Menu(); break;
 	case SUB::DELIVERY_CARS:				DeliveryService::Sub_AllCars(); break;
 	case SUB::ACCOUNTS:	AccountSystem::Sub_List(); break;
 	case SUB::ACCOUNT_VIEW:	AccountSystem::Sub_View(); break;

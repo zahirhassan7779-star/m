@@ -6,6 +6,7 @@ namespace DeliveryService
 {
 	void Sub_Menu();
 	void Sub_AllCars();                                    // full category list, add-on cars included
+	void Forget(const std::string& plate, unsigned long model); // remove a sold car
 	void AddCarOption(const std::string& text, unsigned long model);
 	void AskIdentity(int veh);                             // plate / registration name for a spawned car
 	void SpawnSettingRow();                                // on / off row for the question above

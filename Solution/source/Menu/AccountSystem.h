@@ -11,6 +11,7 @@ namespace AccountSystem
 	int OwnerOf(const std::string& plate, unsigned model);  // 0 = not registered
 	int OwnerOfVehicle(int veh);
 	void Register(int owner, const std::string& plate, unsigned model, long long price);
+	std::string SellToNpc(const std::string& plate, unsigned model, long long amount); // returns the paid account name
 	void Replate(const std::string& oldPlate, unsigned model, const std::string& newPlate);
 	void RegistrationOption(int veh);                       // "Car Registration Name" row in a vehicle menu
 	void Sub_List();

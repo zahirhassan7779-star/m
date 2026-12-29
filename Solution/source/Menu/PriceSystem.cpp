@@ -13,6 +13,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <map>
+#include <set>
 #include <sstream>
 #include <vector>
 
@@ -23,14 +24,18 @@ namespace PriceSystem
 	static const char* scopeNames[] = { "All Cars", "This Model", "This Model + Plate", "This Plate" };
 	static std::map<std::string, int> prices;            // scopeKey|sub|label -> price
 	static std::vector<Vector3> stations;
+	static int fluctPct = 0, fluctMins = 5;              // random price change: +/- percent, new value every N minutes
+	static std::set<std::string> randomKeys;             // saved prices that change randomly
+	static bool choosing = false;                        // Accept on a saved price selects it instead of editing
+	static unsigned seed = 0;
 
 	static std::string Folder() { return ExePathA(true) + "scripts\\CarGarage\\"; }
 
 	// undo / redo of prices, stations and settings (kept until the game closes)
-	struct State { bool enabled, stationOnly; int scope; std::map<std::string, int> prices; std::vector<Vector3> stations; };
+	struct State { bool enabled, stationOnly; int scope; std::map<std::string, int> prices; std::vector<Vector3> stations; int fluctPct, fluctMins; std::set<std::string> randomKeys; };
 	static State last;
 	static std::vector<State> undoStack, redoStack;
-	static State Current() { return { enabled, stationOnly, scope, prices, stations }; }
+	static State Current() { return { enabled, stationOnly, scope, prices, stations, fluctPct, fluctMins, randomKeys }; }
 
 	static void Write()
 	{
@@ -39,6 +44,8 @@ namespace PriceSystem
 		std::ofstream f(Folder() + "menyoo_prices.txt");
 		f << "set\t" << enabled << "\t" << scope << "\n";
 		for (const auto& p : prices) f << "price\t" << p.first << "\t" << p.second << "\n";
+		f << "pct\t" << fluctPct << "\t" << fluctMins << "\n";
+		for (const auto& k : randomKeys) f << "rand\t" << k << "\t1\n";
 		// stations.txt is also read by CarGarage.cs
 		std::ofstream s(Folder() + "stations.txt");
 		s << "only " << (stationOnly ? 1 : 0) << "\n";
@@ -61,6 +68,7 @@ namespace PriceSystem
 		from.pop_back();
 		enabled = last.enabled; stationOnly = last.stationOnly; scope = last.scope;
 		prices = last.prices; stations = last.stations;
+		fluctPct = last.fluctPct; fluctMins = last.fluctMins; randomKeys = last.randomKeys;
 		Write();
 	}
 
@@ -68,6 +76,7 @@ namespace PriceSystem
 	{
 		if (loaded) return;
 		loaded = true;
+		seed = GetTickCount();
 		std::ifstream f(Folder() + "menyoo_prices.txt");
 		std::string line;
 		while (std::getline(f, line))
@@ -79,6 +88,8 @@ namespace PriceSystem
 			if (a.size() != 3) continue;
 			if (a[0] == "set") { enabled = a[1] == "1"; scope = std::atoi(a[2].c_str()) & 3; }
 			else if (a[0] == "price") prices[a[1]] = std::atoi(a[2].c_str());
+			else if (a[0] == "pct") { fluctPct = (std::max)(0, (std::min)(100, std::atoi(a[1].c_str()))); fluctMins = (std::max)(1, std::atoi(a[2].c_str())); }
+			else if (a[0] == "rand") randomKeys.insert(a[1]);
 		}
 		std::ifstream s(Folder() + "stations.txt");
 		while (std::getline(s, line))
@@ -122,20 +133,40 @@ namespace PriceSystem
 	// picking a car from the Delivery menu is not a spawner action
 	static bool DeliveryPick() { return Menu::currentsub_ar[Menu::currentsub_ar_index] == SUB::DELIVERY_CARS; }
 
-	// most specific saved price wins
-	int PriceOf(int sub, const std::string& label)
+	// most specific saved price wins; "" = no price
+	static std::string KeyOf(int sub, const std::string& label)
 	{
-		if (IsPedMenu(sub) || DeliveryPick()) return 0;
+		if (IsPedMenu(sub) || DeliveryPick()) return "";
 		Load();
 		for (int s : { 2, 3, 1, 0 })
 		{
 			if (s != 0 && sub == SUB::MODELCHANGER_ANIMAL) continue;
 			const std::string car = CarKey(s);
 			if (car.empty()) continue;
-			auto it = prices.find(car + "|" + Id(sub, label));
-			if (it != prices.end()) return it->second;
+			const std::string key = car + "|" + Id(sub, label);
+			if (prices.count(key)) return key;
 		}
-		return 0;
+		return "";
+	}
+
+	// the same key gives the same price until the next change, so the shown price is the price paid
+	static int Current(const std::string& key)
+	{
+		const int base = prices[key];
+		if (fluctPct <= 0 || !randomKeys.count(key)) return base;
+		const std::string text = key + "#" + std::to_string(GET_GAME_TIMER() / (fluctMins * 60000)) + "#" + std::to_string(seed);
+		unsigned h = 2166136261u;
+		for (unsigned char ch : text) h = (h ^ ch) * 16777619u;
+		h ^= h >> 15; h *= 2246822519u; h ^= h >> 13;
+		const int change = static_cast<int>(h % (fluctPct * 20 + 1)) - fluctPct * 10; // tenths of a percent
+		const long long value = static_cast<long long>(base) * (1000 + change) / 1000;
+		return value < 1 ? 1 : static_cast<int>((std::min)(value, 2000000000LL));
+	}
+
+	int PriceOf(int sub, const std::string& label)
+	{
+		const std::string key = KeyOf(sub, label);
+		return key.empty() ? 0 : Current(key);
 	}
 
 	bool AtStation()
@@ -191,7 +222,7 @@ namespace PriceSystem
 	bool Allow(int sub, const std::string& label)
 	{
 		Load();
-		if (sub == SUB::PRICESYSTEM || DeliveryPick()) return true;
+		if (sub == SUB::PRICESYSTEM || sub == SUB::SELLCAR || DeliveryPick()) return true;
 		if (AccountSystem::PickingPed() && (IsPedMenu(sub) || sub == SUB::MODELCHANGER_ANIMAL || sub == SUB::SPOONER_SPAWN_PED)) return true;
 		if (IsLocked(sub))
 		{
@@ -210,9 +241,9 @@ namespace PriceSystem
 	}
 
 	// returns false if the keyboard was cancelled or the text is not a number
-	static bool AskPrice(int current, int& out)
+	static bool AskNumber(const std::string& title, int current, int& out)
 	{
-		const std::string text = Game::InputBox("", 9U, "Enter price:", std::to_string(current));
+		const std::string text = Game::InputBox("", 9U, title, std::to_string(current));
 		if (text.empty() || text.find_first_not_of("0123456789") != std::string::npos) return false;
 		out = std::atoi(text.c_str());
 		return true;
@@ -221,27 +252,48 @@ namespace PriceSystem
 	static void SetPrice(const std::string& key, int current)
 	{
 		int value = 0;
-		if (!AskPrice(current, value)) return;
+		if (!AskNumber("Enter price:", current, value)) return;
 		if (value > 0) prices[key] = value;
-		else prices.erase(key);
+		else { prices.erase(key); randomKeys.erase(key); }
 		Save();
 	}
 
 	void Highlighted(int sub, const std::string& label)
 	{
-		if (sub == SUB::PRICESYSTEM) return;
+		if (sub == SUB::PRICESYSTEM || sub == SUB::SELLCAR) return;
 		if (!(GetAsyncKeyState(VK_SHIFT) & 0x8000) || !IsKeyJustUp(VirtualKey::P)) return;
 		if (IsPedMenu(sub)) { Game::Print::PrintBottomCentre("No price in this menu"); return; }
 		Load();
 		const std::string car = CarKey(sub == SUB::MODELCHANGER_ANIMAL ? 0 : scope); // pet prices do not depend on a car
 		if (car.empty()) { Game::Print::PrintBottomCentre("~r~Sit in a car first"); return; }
-		SetPrice(car + "|" + Id(sub, label), PriceOf(sub, label));
+		const std::string old = KeyOf(sub, label);
+		SetPrice(car + "|" + Id(sub, label), old.empty() ? 0 : prices[old]); // edit the base price, not the random one
+	}
+
+	// money from a sale, to the registered owner or the character you play
+	void Receive(long long amount)
+	{
+		const Hash model = GET_ENTITY_MODEL(PLAYER_PED_ID());
+		const char* stat = model == GET_HASH_KEY("player_zero") ? "SP0_TOTAL_CASH" : model == GET_HASH_KEY("player_one") ? "SP1_TOTAL_CASH"
+			: model == GET_HASH_KEY("player_two") ? "SP2_TOTAL_CASH" : nullptr;
+		if (!stat) return;
+		int cash = 0;
+		STAT_GET_INT(GET_HASH_KEY(stat), &cash, -1);
+		STAT_SET_INT(GET_HASH_KEY(stat), static_cast<int>((std::min)(cash + amount, 2000000000LL)), 1);
+	}
+
+	bool CanReceive()
+	{
+		if (AccountSystem::Enabled()) return true;
+		const Hash model = GET_ENTITY_MODEL(PLAYER_PED_ID());
+		return model == GET_HASH_KEY("player_zero") || model == GET_HASH_KEY("player_one") || model == GET_HASH_KEY("player_two");
 	}
 
 	void Sub_Menu()
 	{
 		Load();
 		bool onOff = false, lockToggle = false, nextScope = false, mark = false, unmark = false, undo = false, redo = false;
+		bool pctSet = false, minsSet = false, chooseToggle = false, allOn = false, allOff = false;
 
 		AddTitle("Price System");
 		AddTickol("Price System", enabled, onOff, onOff, TICKOL::BOXTICK, TICKOL::BOXBLANK);
@@ -252,14 +304,21 @@ namespace PriceSystem
 
 		AddOption("Undo (" + std::to_string(undoStack.size()) + ")", undo);
 		AddOption("Redo (" + std::to_string(redoStack.size()) + ")", redo);
-		AddBreak("Saved Prices (Accept: change, 0: delete)");
+		AddBreak("Random Price Change");
+		AddOption("Change Up / Down By: " + std::to_string(fluctPct) + "% (0 = off)", pctSet);
+		AddOption("New Price Every: " + std::to_string(fluctMins) + " min", minsSet);
+		AddTickol("Choose Random Items Below", choosing, chooseToggle, chooseToggle, TICKOL::BOXTICK, TICKOL::BOXBLANK);
+		AddOption("Select All", allOn);
+		AddOption("Select None", allOff);
+		AddBreak(choosing ? "Accept: random on / off  [R] = random" : "Saved Prices (Accept: change, 0: delete)");
 		std::string edit;
 		for (const auto& p : prices)
 		{
 			const size_t a = p.first.find('|'), b = p.first.find('|', a + 1);
 			const std::string car = p.first.substr(0, a);
 			bool pressed = false;
-			AddOption(p.first.substr(b + 1) + (car == "*" ? "" : " [" + car + "]") + "  $" + std::to_string(p.second), pressed);
+			AddOption(p.first.substr(b + 1) + (car == "*" ? "" : " [" + car + "]") + "  $" + std::to_string(p.second)
+				+ (randomKeys.count(p.first) ? "  [R] now $" + std::to_string(Current(p.first)) : ""), pressed);
 			if (pressed) edit = p.first;
 		}
 
@@ -292,6 +351,27 @@ namespace PriceSystem
 			stations.erase(std::min_element(stations.begin(), stations.end(), [&dist](const Vector3& l, const Vector3& r) { return dist(l) < dist(r); }));
 			Save();
 		}
-		if (!edit.empty()) SetPrice(edit, prices[edit]);
+		if (chooseToggle) choosing = !choosing;
+		if (pctSet)
+		{
+			int v = 0;
+			if (AskNumber("Percent (0-100):", fluctPct, v)) { fluctPct = (std::min)(v, 100); Save(); }
+		}
+		if (minsSet)
+		{
+			int v = 0;
+			if (AskNumber("Minutes:", fluctMins, v)) { fluctMins = (std::max)(1, (std::min)(v, 1000)); Save(); }
+		}
+		if (allOn) { for (const auto& p : prices) randomKeys.insert(p.first); Save(); }
+		if (allOff) { randomKeys.clear(); Save(); }
+		if (!edit.empty())
+		{
+			if (!choosing) SetPrice(edit, prices[edit]);
+			else
+			{
+				if (!randomKeys.erase(edit)) randomKeys.insert(edit);
+				Save();
+			}
+		}
 	}
 }

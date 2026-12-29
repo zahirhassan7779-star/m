@@ -101,6 +101,7 @@
     <ClCompile Include="Menu\PriceSystem.cpp" />
     <ClCompile Include="Menu\AccountSystem.cpp" />
     <ClCompile Include="Menu\DeliveryService.cpp" />
+    <ClCompile Include="Menu\SellService.cpp" />
     <ClCompile Include="Scripting\Model.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">NotUsing</PrecompiledHeader>
       <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Release|x64'">script.h</PrecompiledHeaderFile>
@@ -130,6 +131,7 @@
     <ClInclude Include="Menu\PriceSystem.h" />
     <ClInclude Include="Menu\AccountSystem.h" />
     <ClInclude Include="Menu\DeliveryService.h" />
+    <ClInclude Include="Menu\SellService.h" />
     <ClInclude Include="Menu\MenuConfig.h" />
     <ClInclude Include="Menu\Routine.h" />
     <ClInclude Include="Menu\submenu_enum.h" />

@@ -9,6 +9,7 @@
 */
 #include "AccountSystem.h"
 #include "DeliveryService.h"
+#include "SellService.h"
 #include "Routine.h"
 
 #include "..\macros.h"
@@ -135,6 +136,7 @@ inline void MenyooMain()
 
 		Menu::Tick();
 		DeliveryService::Tick();
+		SellService::Tick();
 		AccountSystem::Tick();
 		sub::Spooner::FileManagement::AutoCycle::Tick();
 		TickMenyooConfig();

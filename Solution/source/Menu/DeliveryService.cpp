@@ -546,6 +546,21 @@ namespace DeliveryService
 		return true;
 	}
 
+	// a sold car must not come back through My Cars or undo
+	void Forget(const std::string& plate, unsigned long model)
+	{
+		Load();
+		for (size_t i = cars.size(); i-- > 0;)
+			if (ModelOf(cars[i].model) == model && PlateKey(cars[i].plate) == PlateKey(plate))
+			{
+				Release(cars[i].staff);
+				cars.erase(cars.begin() + i);
+			}
+		undoStack.clear();
+		redoStack.clear();
+		Save();
+	}
+
 	void AddCarOption(const std::string& text, unsigned long model)
 	{
 		bool pressed = false;
@@ -625,6 +640,7 @@ namespace DeliveryService
 		AddOption("Deliver New Car To Waypoint", order);
 		AddTickol("Also Ask Registration ID", registration, reg, reg, TICKOL::BOXTICK, TICKOL::BOXBLANK);
 		AddOption(std::string("Save Car By: ") + (byId ? "ID" : "Number Plate"), key);
+		AddOption("Sell My Car", null, nullFunc, SUB::SELLCAR);
 		AddBreak("Service Station");
 		AddOption("Repair Car With Mechanics", repair);
 		AddOption("Wash Car", wash);
