@@ -13,6 +13,7 @@
 
 #include "..\Menu\Menu.h"
 #include "..\Menu\Routine.h"
+#include "..\Menu\CarLock.h"
 
 #include "..\Natives\natives2.h"
 #include "..\Scripting\enums.h"
@@ -136,6 +137,7 @@ namespace sub
 		bool bFixCar_plus = false, bFixCar_minus = false;
 
 		AddTitle("Vehicle Options");
+		CarLock::MenuOptions(g_myVeh);
 
 		if (myVehicleModel.VehicleDisplayName(false).find("CARGOBOB") != std::string::npos)
 			AddLocal("Cargobob Magnet", myVehicle.IsCargobobHookActive(CargobobHook::Magnet), bToggleCargobobMagnet, bToggleCargobobMagnet);

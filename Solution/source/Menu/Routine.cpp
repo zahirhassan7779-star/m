@@ -10,6 +10,7 @@
 #include "AccountSystem.h"
 #include "DeliveryService.h"
 #include "SellService.h"
+#include "CarLock.h"
 #include "Routine.h"
 
 #include "..\macros.h"
@@ -138,6 +139,7 @@ inline void MenyooMain()
 		DeliveryService::Tick();
 		SellService::Tick();
 		AccountSystem::Tick();
+		CarLock::Tick();
 		sub::Spooner::FileManagement::AutoCycle::Tick();
 		TickMenyooConfig();
 		TickRainbowFader();

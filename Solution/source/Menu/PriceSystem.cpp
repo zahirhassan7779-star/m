@@ -1,4 +1,5 @@
 #include "PriceSystem.h"
+#include "CarLock.h"
 #include "Menu.h"
 #include "AccountSystem.h"
 #include "submenu_enum.h"
@@ -224,6 +225,12 @@ namespace PriceSystem
 		Load();
 		if (sub == SUB::PRICESYSTEM || sub == SUB::SELLCAR || DeliveryPick()) return true;
 		if (AccountSystem::PickingPed() && (IsPedMenu(sub) || sub == SUB::MODELCHANGER_ANIMAL || sub == SUB::SPOONER_SPAWN_PED)) return true;
+		if (CarLock::Blocks(sub, label))
+		{
+			Game::Print::PrintBottomCentre("~r~This car is locked, enter its password first");
+			return false;
+		}
+		if (label == "Unlock This Car (Enter Password)") return true; // never paid or station locked
 		if (IsLocked(sub))
 		{
 			Game::Print::PrintBottomCentre("~r~Go to a marked service station");

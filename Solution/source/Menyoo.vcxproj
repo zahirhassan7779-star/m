@@ -99,6 +99,7 @@
     <ClCompile Include="Scripting\GTAprop.cpp" />
     <ClCompile Include="Menu\Menu.cpp" />
     <ClCompile Include="Menu\PriceSystem.cpp" />
+    <ClCompile Include="Menu\CarLock.cpp" />
     <ClCompile Include="Menu\AccountSystem.cpp" />
     <ClCompile Include="Menu\DeliveryService.cpp" />
     <ClCompile Include="Menu\SellService.cpp" />
@@ -129,6 +130,7 @@
     <ClInclude Include="Menu\FolderPreviewBmps.h" />
     <ClInclude Include="Menu\Language.h" />
     <ClInclude Include="Menu\PriceSystem.h" />
+    <ClInclude Include="Menu\CarLock.h" />
     <ClInclude Include="Menu\AccountSystem.h" />
     <ClInclude Include="Menu\DeliveryService.h" />
     <ClInclude Include="Menu\SellService.h" />
