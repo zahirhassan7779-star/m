@@ -5,6 +5,8 @@
 namespace DeliveryService
 {
 	void Sub_Menu();
+	void Sub_Showroom();                                    // colour and changes for the next order
+	void Sub_Colours();                                    // metallic colour list for the showroom
 	void Sub_AllCars();                                    // full category list, add-on cars included
 	void Forget(const std::string& plate, unsigned long model); // remove a sold car
 	void AddCarOption(const std::string& text, unsigned long model);

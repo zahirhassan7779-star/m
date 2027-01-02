@@ -184,6 +184,119 @@ namespace DeliveryService
 		}
 	}
 
+	// ---------- showroom ----------
+	struct Colour { const char* name; int index; };
+	// metallic paints
+	static const Colour colours[] = {
+		{ "Black", 0 },
+		{ "Graphite", 1 },
+		{ "Black Steel", 2 },
+		{ "Dark Steel", 3 },
+		{ "Silver", 4 },
+		{ "Bluish Silver", 5 },
+		{ "Rolled Steel", 6 },
+		{ "Shadow Silver", 7 },
+		{ "Stone Silver", 8 },
+		{ "Midnight Silver", 9 },
+		{ "Cast Iron Silver", 10 },
+		{ "Anthracite Black", 11 },
+		{ "Red", 27 },
+		{ "Torino Red", 28 },
+		{ "Formula Red", 29 },
+		{ "Blaze Red", 30 },
+		{ "Grace Red", 31 },
+		{ "Garnet Red", 32 },
+		{ "Sunset Red", 33 },
+		{ "Cabernet Red", 34 },
+		{ "Candy Red", 35 },
+		{ "Lava Red", 150 },
+		{ "Wine Red", 143 },
+		{ "Sunrise Orange", 36 },
+		{ "Gold", 37 },
+		{ "Orange", 38 },
+		{ "Bright Orange", 138 },
+		{ "Yellow", 88 },
+		{ "Race Yellow", 89 },
+		{ "Bronze", 90 },
+		{ "Dew Yellow", 91 },
+		{ "Dark Green", 49 },
+		{ "Racing Green", 50 },
+		{ "Sea Green", 51 },
+		{ "Olive Green", 52 },
+		{ "Bright Green", 53 },
+		{ "Gasoline Green", 54 },
+		{ "Lime Green", 92 },
+		{ "Midnight Blue", 141 },
+		{ "Galaxy Blue", 61 },
+		{ "Dark Blue", 62 },
+		{ "Saxon Blue", 63 },
+		{ "Blue", 64 },
+		{ "Mariner Blue", 65 },
+		{ "Harbor Blue", 66 },
+		{ "Diamond Blue", 67 },
+		{ "Surf Blue", 68 },
+		{ "Nautical Blue", 69 },
+		{ "Ultra Blue", 70 },
+		{ "Racing Blue", 73 },
+		{ "Light Blue", 74 },
+		{ "Schafter Purple", 71 },
+		{ "Spinnaker Purple", 72 },
+		{ "Midnight Purple", 142 },
+		{ "Bright Purple", 145 },
+		{ "Hot Pink", 135 },
+		{ "Salmon Pink", 136 },
+		{ "Pfister Pink", 137 },
+		{ "Feltzer Brown", 94 },
+		{ "Creek Brown", 95 },
+		{ "Chocolate Brown", 96 },
+		{ "Maple Brown", 97 },
+		{ "Saddle Brown", 98 },
+		{ "Straw Brown", 99 },
+		{ "Moss Brown", 100 },
+		{ "Bison Brown", 101 },
+		{ "Woodbeech Brown", 102 },
+		{ "Beechwood Brown", 103 },
+		{ "Sienna Brown", 104 },
+		{ "Sandy Brown", 105 },
+		{ "Bleached Brown", 106 },
+		{ "Cream", 107 },
+		{ "Ice White", 111 },
+		{ "Frost White", 112 },
+	};
+	static const int colourCount = static_cast<int>(sizeof(colours) / sizeof(colours[0]));
+	static const char* tints[] = { "Standard", "Pure Black", "Dark Smoke", "Light Smoke" };
+
+	// chosen in the showroom menu; -1 = not chosen
+	static int showColour = -1, showSecond = -1, showTint = 0;
+	static bool showEngine = false, showNeon = false;
+	static bool pickingSecond = false; // which colour the list is for
+
+	// a new car's order: "SHOW first second tint engine neon"
+	static void ApplyShowroom(Vehicle veh, std::istringstream& s)
+	{
+		int first = -1, second = -1, tint = 0, engine = 0, neon = 0;
+		s >> first >> second >> tint >> engine >> neon;
+		GTAvehicle v(veh);
+		SET_VEHICLE_MOD_KIT(veh, 0);
+		if (first >= 0) { v.PrimaryColour_set(first); v.SecondaryColour_set(second >= 0 ? second : first); v.PearlescentColour_set(first); }
+		else if (second >= 0) v.SecondaryColour_set(second);
+		if (tint > 0) v.WindowTint_set(tint);
+		if (engine)
+		{
+			for (int type : { 11, 12, 13, 15 }) // engine, brakes, transmission, suspension
+			{
+				const int count = GET_NUM_VEHICLE_MODS(veh, type);
+				if (count > 0) SET_VEHICLE_MOD(veh, type, count - 1, false);
+			}
+			TOGGLE_VEHICLE_MOD(veh, 18, true); // turbo
+		}
+		if (neon)
+		{
+			SET_VEHICLE_NEON_COLOUR(veh, 0, 150, 255);
+			for (int i = 0; i < 4; i++) SET_VEHICLE_NEON_ENABLED(veh, i, true);
+		}
+	}
+
 	// ---------- colours and mods ----------
 	// one line of numbers, always written and read in the same order
 	static std::string CaptureLook(Vehicle veh)
@@ -222,6 +335,7 @@ namespace DeliveryService
 	{
 		if (look.empty()) return;
 		std::istringstream s(look);
+		if (look.rfind("SHOW ", 0) == 0) { std::string tag; s >> tag; ApplyShowroom(veh, s); return; }
 		auto next = [&s]() { int x = 0; s >> x; return x; };
 		GTAvehicle v(veh);
 		SET_VEHICLE_MOD_KIT(veh, 0);
@@ -335,6 +449,34 @@ namespace DeliveryService
 		return s;
 	}
 
+	// the order as a look line; asks for the colour if none was chosen. false = cancelled
+	static bool ShowroomOrder(std::string& look)
+	{
+		int first = showColour >= 0 ? colours[showColour].index : -1;
+		// short words for the prompt
+		static const char* shortNames[][2] = { { "WHITE", "ICE WHITE" }, { "GREEN", "BRIGHT GREEN" }, { "PURPLE", "BRIGHT PURPLE" },
+			{ "PINK", "HOT PINK" }, { "BROWN", "CHOCOLATE BROWN" } };
+		std::string title = "Which color do you want to buy? (red, blue, black...)";
+		while (showColour < 0)
+		{
+			std::string answer = PlateKey(Ask(title, 20));
+			if (cancelled) return false;
+			if (answer.empty()) break; // standard colour
+			for (const auto& n : shortNames)
+				if (answer == n[0]) answer = n[1];
+			for (const auto& c : colours)
+				if (PlateKey(c.name) == answer) first = c.index;
+			if (first >= 0) break;
+			title = "Unknown color. Try: red, blue, black, white, green";
+			WAIT(200);
+		}
+		std::ostringstream s;
+		s << "SHOW " << first << ' ' << (showSecond >= 0 ? colours[showSecond].index : -1) << ' '
+		  << showTint << ' ' << showEngine << ' ' << showNeon;
+		look = s.str();
+		return true;
+	}
+
 	static bool Waypoint(float& x, float& y)
 	{
 		const Blip blip = GET_FIRST_BLIP_INFO_ID(8);
@@ -427,6 +569,7 @@ namespace DeliveryService
 		const bool ownPlate = !PlateKey(c.plate).empty();
 		if (ownPlate && PlateTaken(c.plate, model)) { Msg("~r~Another car has this plate"); return; }
 		if (!ownPlate) c.plate = "MY" + std::to_string(GET_RANDOM_INT_IN_RANGE(100000, 999999));
+		if (!ShowroomOrder(c.look)) return;
 		if (!AskAmount("Car price (empty = free):", c.carPrice)) return;
 		if (ownPlate && !AskAmount("Number plate price (empty = free):", c.platePrice)) return;
 		const int cost = c.carPrice + c.platePrice;
@@ -628,12 +771,51 @@ namespace DeliveryService
 		Msg(known >= 0 ? "~g~Your saved car: " + PlateKey(plate) : "~g~New car saved: " + PlateKey(plate));
 	}
 
+	void Sub_Showroom()
+	{
+		Load();
+		bool first = false, second = false, tint = false, engine = false, neon = false, car = false, all = false, order = false, reset = false;
+
+		AddTitle("Showroom");
+		AddOption("Car: " + NameOf(typed.empty() ? std::string(models[pick]) : typed), car);
+		AddOption("Choose From All Cars", all, nullFunc, SUB::DELIVERY_CARS);
+		AddOption(std::string("Color: ") + (showColour < 0 ? "Ask Me" : colours[showColour].name), first, nullFunc, SUB::DELIVERY_COLOURS);
+		AddOption(std::string("Second Color: ") + (showSecond < 0 ? "Same" : colours[showSecond].name), second, nullFunc, SUB::DELIVERY_COLOURS);
+		AddOption(std::string("Window Tint: ") + tints[showTint], tint);
+		AddOption(std::string("Full Engine Upgrade: ") + (showEngine ? "On" : "Off"), engine);
+		AddOption(std::string("Neon Lights: ") + (showNeon ? "On" : "Off"), neon);
+		AddOption("Reset Changes", reset);
+		AddOption("Order To Waypoint", order);
+
+		if (car) { typed.clear(); pick = (pick + 1) % static_cast<int>(sizeof(models) / sizeof(models[0])); }
+		if (first || second) pickingSecond = second;
+		if (tint) showTint = (showTint + 1) % 4;
+		if (engine) showEngine = !showEngine;
+		if (neon) showNeon = !showNeon;
+		if (reset) { showColour = showSecond = -1; showTint = 0; showEngine = showNeon = false; }
+		if (order) Order();
+	}
+
+	void Sub_Colours()
+	{
+		int& chosen = pickingSecond ? showSecond : showColour;
+		AddTitle(pickingSecond ? "Second Color" : "Metallic Color");
+		for (int i = -1; i < colourCount; i++)
+		{
+			bool pressed = false;
+			const std::string name = i >= 0 ? colours[i].name : pickingSecond ? "Same" : "Ask Me";
+			AddOption(name + (chosen == i ? " (selected)" : ""), pressed);
+			if (pressed) { chosen = i; Msg("Selected: " + name); }
+		}
+	}
+
 	void Sub_Menu()
 	{
 		Load();
 		bool all = false, next = false, type = false, order = false, reg = false, key = false, repair = false, wash = false, repairTime = false, washTime = false, stop = false, undo = false, redo = false;
 
 		AddTitle("Delivery & Service");
+		AddOption("Order From Showroom", null, nullFunc, SUB::DELIVERY_SHOWROOM);
 		AddOption("Car: " + NameOf(typed.empty() ? std::string(models[pick]) : typed), next);
 		AddOption("Choose From All Cars", all, nullFunc, SUB::DELIVERY_CARS);
 		AddOption("Type Car Name & Deliver", type);
@@ -701,6 +883,7 @@ namespace DeliveryService
 			if (PlateKey(plate).empty()) plate = c.plate;
 			const bool changed = PlateKey(plate) != PlateKey(c.plate);
 			int carPrice = c.carPrice, platePrice = c.platePrice;
+			std::string newLook;
 			if (changed)
 			{
 				for (size_t i = 0; i < cars.size(); i++)
@@ -708,6 +891,7 @@ namespace DeliveryService
 				// records saved before prices were remembered: ask once
 				if (carPrice <= 0 && !AskAmount("Car price:", carPrice)) return;
 				if (platePrice <= 0 && !AskAmount("Number plate price:", platePrice)) return;
+				if (!ShowroomOrder(newLook)) return;
 				const int cost = carPrice + platePrice;
 				if (cost > 0 && !PriceSystem::Pay(cost, AccountSystem::OwnerOf(c.plate, ModelOf(c.model)))) return;
 				AccountSystem::Replate(c.plate, ModelOf(c.model), plate);
@@ -723,7 +907,7 @@ namespace DeliveryService
 			Remember();
 			Release(c.staff);
 			c.veh = 0; c.x = x; c.y = y; c.waiting = true;
-			if (changed) { c.plate = plate; c.carPrice = carPrice; c.platePrice = platePrice; c.look.clear(); } // new plate = paid as a new, standard car
+			if (changed) { c.plate = plate; c.carPrice = carPrice; c.platePrice = platePrice; c.look = newLook; } // new plate = paid as a new, standard car
 			Save();
 			Msg("Delivery ordered. Go to your waypoint.");
 		}

@@ -70,6 +70,8 @@ void Menu::submenu_switch()
 	case SUB::DELIVERY:					DeliveryService::Sub_Menu(); break;
 	case SUB::SELLCAR:						SellService::Sub_Menu(); break;
 	case SUB::DELIVERY_CARS:				DeliveryService::Sub_AllCars(); break;
+	case SUB::DELIVERY_SHOWROOM:			DeliveryService::Sub_Showroom(); break;
+	case SUB::DELIVERY_COLOURS:			DeliveryService::Sub_Colours(); break;
 	case SUB::ACCOUNTS:	AccountSystem::Sub_List(); break;
 	case SUB::ACCOUNT_VIEW:	AccountSystem::Sub_View(); break;
 	case SUB::ACCOUNT_VEHICLE:	AccountSystem::Sub_Vehicle(); break;
